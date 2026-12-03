@@ -72,6 +72,18 @@ public final class LunaBehaviorScriptTest {
         check(edited.combinedElementLevel(state, 5, 3) == 8, "Changed element formula");
         check(edited.value(ANCHOR_SIDE) == -2 && edited.ticks(PARTICLE_INTERVAL) == 0, "Position and effects controls");
         check(state.size() == 7, "Evaluation must not write constants into caller state");
+        Map<String, Object> immutable = Map.copyOf(state);
+        check(edited.damage(immutable) == 16, "Read-only sensor map is supported");
+        Map<String, Object> override = new HashMap<>(state);
+        override.put("laser-damage", 3);
+        check(edited.damage(override) == 6, "Sensors still take precedence over constants");
+        check(edited.damage(immutable) == 16, "Sensor overrides must not leak to later calls");
+        override.put("laser-damage", null);
+        check(edited.damage(override) == 0, "Explicit null sensor still shadows constants");
+        LunaBehaviorScript other = LunaBehaviorScript.parse(
+                "(define laser-damage 11) (rule damage laser-damage)", message -> {});
+        check(other.damage(immutable) == 11 && edited.damage(immutable) == 16,
+                "Interpreter constants are isolated between script instances");
         LunaBehaviorScript fresh = LunaBehaviorScript.parse("", message -> {});
         check(fresh.value(ANCHOR_SIDE) == 1.5 && fresh.damage(state) == 8, "Removed overrides must not leak across reloads");
         check(fresh.attackEnabled(state), "Removed rules must not leak across reloads");

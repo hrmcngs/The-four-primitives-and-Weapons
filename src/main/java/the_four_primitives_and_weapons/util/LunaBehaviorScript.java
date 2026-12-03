@@ -78,6 +78,10 @@ public final class LunaBehaviorScript {
                 script.rules.put(name.name, form.get(2));
             } else throw new IllegalArgumentException("Unknown form " + operation.name + " " + name.name);
         }
+        // Rules cannot mutate bindings: validate() permits only pure expressions.
+        // Keep constants in this script's interpreter; sensor bindings take precedence
+        // in eval(), so each evaluation can use the caller's map without copying it.
+        script.constants.forEach(script.interpreter::setVariable);
         return script;
     }
 
@@ -106,9 +110,7 @@ public final class LunaBehaviorScript {
 
     private Object evaluate(String rule, Map<String, Object> sensors, Object fallback) {
         if (!rules.containsKey(rule)) return fallback;
-        Map<String, Object> environment = new HashMap<>(constants);
-        environment.putAll(sensors);
-        try { return interpreter.eval(rules.get(rule), environment); }
+        try { return interpreter.eval(rules.get(rule), sensors); }
         catch (RuntimeException ex) { warn(rule); return fallback; }
     }
     private double number(String rule, Map<String, Object> sensors, double fallback, double min, double max) {
