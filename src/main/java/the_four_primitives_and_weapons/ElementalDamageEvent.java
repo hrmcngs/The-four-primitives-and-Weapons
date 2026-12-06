@@ -56,6 +56,13 @@ public class ElementalDamageEvent {
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onLivingHurt(LivingHurtEvent event) {
+        if (event.getEntity().level().isClientSide) return;
+        if (event.getSource() instanceof ElementalCommandDamageSource commandSource) {
+            LivingEntity attacker = event.getSource().getEntity() instanceof LivingEntity living ? living : null;
+            applyElementalHit(event, commandSource.getElementType(), commandSource.getElementLevel(),
+                    ElementDamageKind.PHYSICAL, attacker);
+            return;
+        }
         if (event.getSource() instanceof IElementalDamageSource elementalSource
                 && elementalSource.getElementType() != ElementType.NONE) {
             return;
@@ -131,6 +138,12 @@ public class ElementalDamageEvent {
                 true);
         }
 
+        applyElementalHit(event, elementType, elementLevel, elementKind, attacker);
+    }
+
+    // Both command and equipment hits use the same handlers, particles and debug trace.
+    private static void applyElementalHit(LivingHurtEvent event, ElementType elementType, int elementLevel,
+                                          ElementDamageKind elementKind, LivingEntity attacker) {
         // ターゲットとオリジナルダメージを取得
         LivingEntity target = event.getEntity();
         float originalDamage = event.getAmount();

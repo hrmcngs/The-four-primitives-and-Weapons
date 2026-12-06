@@ -16,8 +16,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import the_four_primitives_and_weapons.damage.ElementType;
-import the_four_primitives_and_weapons.damage.IElementalDamageSource;
-import the_four_primitives_and_weapons.damage.ModDamageSources;
+import the_four_primitives_and_weapons.damage.ElementalCommandDamageSource;
 
 import java.util.Arrays;
 import java.util.stream.Collectors;
@@ -29,7 +28,7 @@ import java.util.stream.Collectors;
  * 例:
  *   /edamage @e[type=zombie,limit=1] 20 holy 5
  *   /edamage @p 10 ice 3
- *   /edamage @e[type=the_four_primitives_and_weapons:debug_mob_spawn_egg] 100 electric
+ *   /edamage @e[type=the_four_primitives_and_weapons:debug_mob,limit=1] 4 electric 2
  */
 @Mod.EventBusSubscriber
 public class ElementDamageCommand {
@@ -43,7 +42,8 @@ public class ElementDamageCommand {
     public static void registerCommands(RegisterCommandsEvent event) {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
 
-        dispatcher.register(Commands.literal("damage")
+        for (String command : new String[] {"damage", "edamage"}) {
+        dispatcher.register(Commands.literal(command)
             .requires(source -> source.hasPermission(2))
             .then(Commands.argument("targets", EntityArgument.entities())
                 .then(Commands.argument("amount", FloatArgumentType.floatArg(0.0f))
@@ -68,6 +68,7 @@ public class ElementDamageCommand {
                 )
             )
         );
+        }
     }
 
     private static int execute(CommandSourceStack source,
@@ -83,14 +84,8 @@ public class ElementDamageCommand {
         Entity attacker = source.getEntity();
         for (Entity entity : targets) {
             if (entity instanceof LivingEntity living) {
-                net.minecraft.world.damagesource.DamageSource ds =
-                    ModDamageSources.ofElement(living.level(), element, attacker);
-                if (ds instanceof IElementalDamageSource elemSource) {
-                    elemSource.setElementType(element);
-                    elemSource.setElementLevel(level);
-                }
-                living.hurt(ds, amount);
-                count++;
+                var ds = ElementalCommandDamageSource.create(living.level(), element, attacker, level);
+                if (living.hurt(ds, amount)) count++;
             }
         }
 

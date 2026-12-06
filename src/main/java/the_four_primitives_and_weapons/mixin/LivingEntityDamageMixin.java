@@ -26,6 +26,8 @@ public class LivingEntityDamageMixin {
         ordinal = 0
     )
     private float applyElementalDamage(float originalDamage, DamageSource source) {
+        // Typed sources are calculated by their caller or the command's Forge event pipeline.
+        if (source instanceof ElementalDamageSource) return originalDamage;
         LivingEntity target = (LivingEntity) (Object) this;
         boolean hasExplicitElementalSource = source instanceof IElementalDamageSource elementalSource
                 && elementalSource.getElementType() != ElementType.NONE;

@@ -18,7 +18,7 @@
 
 [ビルド・起動方法](https://github.com/hrmcngs/The-four-primitives-and-Weapons/wiki/Building-and-Running)を参照してください。操作メニューは `bash sh/menu.sh` で開けます。
 
-[Lisp武器の実装解説・手書き練習](docs/lisp-rune-tutorial.md)
+[Lispダンジョン生成の実装解説・手書き練習](docs/lisp-dungeon-tutorial.md)
 
 ## ライセンス・クレジット
 

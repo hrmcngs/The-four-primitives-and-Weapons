@@ -257,3 +257,19 @@ When the Rarity Forge sees `FIRE` + `SOUL` between the medium item and a catalys
 ## Test command
 /give @s the_four_primitives_and_weapons:kurikaraken{KurikarakenModel:"katana",WeaponType:"katana",ElementType:"ELECTRIC",ElementLevel:1}
 ---
+
+## 属性ダメージコマンド
+
+```mcfunction
+/edamage @e[type=the_four_primitives_and_weapons:debug_mob,limit=1,sort=nearest] 4 fire 2
+/damage @e[type=the_four_primitives_and_weapons:debug_mob,limit=1,sort=nearest] 4 ice 3
+/damage @e[type=the_four_primitives_and_weapons:debug_mob,limit=1,sort=nearest] 4 the_four_primitives_and_weapons:fire
+```
+
+`/edamage` と属性名を直接書く `/damage` は、末尾にレベルを指定できます。省略時はLv1。バニラ形式で本MODのDamageTypeを指定する場合はLv1で、通常の `at`・`by`・`from` 構文を維持します。`minecraft:generic` などバニラのDamageTypeへ勝手に属性を付けることはありません。
+
+コマンドの属性情報は専用DamageSourceへ直接保存し、任意のDamageSourceMixinの有効化には依存しません。通常の属性攻撃と同じ処理で、属性ごとのダメージ計算・固有効果・パーティクル・デバッグ記録を適用します。指定属性は持ち武器の属性より優先します。デバッグMobへのプレイヤー由来の攻撃では、属性名とレベルをチャットへ表示します。防御側の属性無効化など、既存の条件は適用されます。
+
+計算済みのスキル・追加ダメージは `ModDamageSources.ofElement` の型付きソースを使い、コマンドの「計算をこれから行う一撃」と区別します。追加ダメージへ持ち武器の属性を再適用することや、同じ倍率を二重に掛けることを避けます。`/test damage`・`/test damageall`・`/test dps` のコマンドも属性コマンド用の経路を使います。
+
+検証は `bash sh/test/test-element-command.sh`。一時ワールドのループバック専用Forgeサーバーで、FakePlayerが受け取る属性通知・粒子パケット、炎上・独自凍結・風の追加ダメージ、バニラ構文、計算済みダメージの二重適用防止を確認します。既存ワールドと実行中ゲームには接続しません。粒子パケットの送信を検証するテストであり、クライアント画面の描画やシェーダー併用の見た目は別途確認が必要です。

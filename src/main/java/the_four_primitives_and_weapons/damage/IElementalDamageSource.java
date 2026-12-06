@@ -2,7 +2,7 @@ package the_four_primitives_and_weapons.damage;
 
 /**
  * DamageSourceに属性を追加するためのインターフェース
- * Mixinを使用してDamageSourceに実装されます
+ * ElementalDamageSourceが直接実装します。従来のDamageSourceMixinとも互換です。
  */
 public interface IElementalDamageSource {
     /**

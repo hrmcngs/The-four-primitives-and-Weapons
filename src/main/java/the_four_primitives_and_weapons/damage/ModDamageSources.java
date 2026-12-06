@@ -62,8 +62,9 @@ public final class ModDamageSources {
 		}
 	}
 
-	/** ElementType + attacker から DamageSource を生成 (mixin で elementType / level も付与する想定) */
+	/** Typed, already-calculated damage. Commands use ElementalCommandDamageSource for full hit processing. */
 	public static DamageSource ofElement(Level level, ElementType element, Entity attacker) {
-		return of(level, keyFor(element), attacker);
+		return new ElementalDamageSource(of(level, keyFor(element), attacker),
+				element != null ? element : ElementType.NONE, 1, attacker);
 	}
 }

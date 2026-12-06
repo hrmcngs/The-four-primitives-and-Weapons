@@ -45,9 +45,10 @@ public class DarkElementDamageHandler {
         float multiplier = BASE_MULTIPLIER;
 
         // 暗所ボーナス
-        int lightLevel = attacker.level().getBrightness(
+        LivingEntity lightOrigin = attacker != null ? attacker : target;
+        int lightLevel = lightOrigin.level().getBrightness(
                 net.minecraft.world.level.LightLayer.BLOCK,
-                attacker.blockPosition());
+                lightOrigin.blockPosition());
         if (lightLevel <= DARKNESS_LIGHT_THRESHOLD) {
             multiplier = DARKNESS_MULTIPLIER;
         }

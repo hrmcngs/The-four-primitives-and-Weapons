@@ -34,8 +34,7 @@ import the_four_primitives_and_weapons.client.renderer.GateProjectileRenderer;
 import the_four_primitives_and_weapons.damage.ElementDamageKind;
 import the_four_primitives_and_weapons.damage.ElementType;
 import the_four_primitives_and_weapons.damage.ElementalDamageUtils;
-import the_four_primitives_and_weapons.damage.IElementalDamageSource;
-import the_four_primitives_and_weapons.damage.ModDamageSources;
+import the_four_primitives_and_weapons.damage.ElementalCommandDamageSource;
 import the_four_primitives_and_weapons.trait.MobTrait;
 import the_four_primitives_and_weapons.trait.MobTraitHandler;
 import the_four_primitives_and_weapons.ai.lisp.CombatLogger;
@@ -577,11 +576,7 @@ public class TestCommand {
             .get();
 
         net.minecraft.world.damagesource.DamageSource ds =
-            ModDamageSources.ofElement(target.level(), element, source.getEntity());
-        if (ds instanceof IElementalDamageSource elemSource) {
-            elemSource.setElementType(element);
-            elemSource.setElementLevel(lvl);
-        }
+            ElementalCommandDamageSource.create(target.level(), element, source.getEntity(), lvl);
         target.hurt(ds, amount);
         source.sendSuccess(() -> Component.translatable("command.the_four_primitives_and_weapons.testcommand.37", target.getName(), element.getName().toUpperCase(), String.format(java.util.Locale.ROOT, "%d", lvl), String.format(java.util.Locale.ROOT, "%.1f", amount)), false);
         return 1;
@@ -610,11 +605,7 @@ public class TestCommand {
         for (ElementType elem : ElementType.values()) {
             if (elem == ElementType.NONE) continue;
             net.minecraft.world.damagesource.DamageSource ds =
-                ModDamageSources.ofElement(target.level(), elem, source.getEntity());
-            if (ds instanceof IElementalDamageSource elemSource) {
-                elemSource.setElementType(elem);
-                elemSource.setElementLevel(lvl);
-            }
+                ElementalCommandDamageSource.create(target.level(), elem, source.getEntity(), lvl);
             target.hurt(ds, amount);
             source.sendSuccess(() -> Component.translatable("command.the_four_primitives_and_weapons.testcommand.39", elem.getName().toUpperCase(), String.format(java.util.Locale.ROOT, "%d", lvl), String.format(java.util.Locale.ROOT, "%.1f", amount)), false);
             count++;
@@ -663,11 +654,7 @@ public class TestCommand {
         float totalDmg = 0;
         for (int i = 0; i < seconds * 4; i++) { // 0.25秒間隔で計算
             net.minecraft.world.damagesource.DamageSource ds =
-                ModDamageSources.ofElement(target.level(), element, source.getEntity());
-            if (ds instanceof IElementalDamageSource elemSource) {
-                elemSource.setElementType(element);
-                elemSource.setElementLevel(lvl);
-            }
+                ElementalCommandDamageSource.create(target.level(), element, source.getEntity(), lvl);
             float dmg = 2.0f * lvl; // 基礎ダメージ
             target.hurt(ds, dmg);
             totalDmg += dmg;

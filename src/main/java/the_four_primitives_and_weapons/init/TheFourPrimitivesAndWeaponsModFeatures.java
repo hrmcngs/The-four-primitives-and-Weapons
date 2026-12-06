@@ -24,6 +24,7 @@ public class TheFourPrimitivesAndWeaponsModFeatures {
 	public static final DeferredRegister<Feature<?>> REGISTRY = DeferredRegister.create(ForgeRegistries.FEATURES, TheFourPrimitivesAndWeaponsMod.MODID);
 	public static final RegistryObject<Feature<?>> ROSE = REGISTRY.register("rose", RoseFeature::feature);
 	public static final RegistryObject<Feature<?>> OUTPOST_SITE = REGISTRY.register("outpost_site", OutpostSiteFeature::feature);
+	public static final RegistryObject<Feature<?>> SURFACE_BUILDING = REGISTRY.register("surface_building", the_four_primitives_and_weapons.surface.SurfaceBuildingFeature::new);
 	public static final RegistryObject<Feature<?>> BLADE_FIELD = REGISTRY.register("blade_field", () -> new BladeFieldFeature(NoneFeatureConfiguration.CODEC));
 	public static final RegistryObject<Feature<?>> BLADE_FIELD_TERRAIN = REGISTRY.register("blade_field_terrain", () -> new BladeFieldTerrainFeature(NoneFeatureConfiguration.CODEC));
 }

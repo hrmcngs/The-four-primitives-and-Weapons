@@ -1,0 +1,6 @@
+{
+  "templates": [
+    "the_four_primitives_and_weapons:dungeon/square",
+    "the_four_primitives_and_weapons:dungeon/cross"
+  ]
+}

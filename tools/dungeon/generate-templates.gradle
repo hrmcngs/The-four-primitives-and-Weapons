@@ -1,0 +1,18 @@
+allprojects {
+    afterEvaluate {
+        tasks.register('compileDungeonTemplateGenerator', JavaCompile) {
+            dependsOn tasks.named('classes')
+            source = project.files(project.file('tools/dungeon/GenerateDungeonTemplates.java'))
+            classpath = project.sourceSets.main.runtimeClasspath
+            destinationDirectory = project.layout.buildDirectory.dir('dungeonTemplateGenerator')
+            options.compilerArgs += ['-proc:none']
+        }
+        tasks.register('generateDungeonTemplates', JavaExec) {
+            dependsOn tasks.named('compileDungeonTemplateGenerator')
+            workingDir = project.layout.buildDirectory.dir('dungeonTemplateGenerator').get().asFile
+            args project.projectDir.absolutePath
+            classpath = project.files(project.layout.buildDirectory.dir('dungeonTemplateGenerator')) + project.sourceSets.main.runtimeClasspath
+            mainClass = 'GenerateDungeonTemplates'
+        }
+    }
+}
