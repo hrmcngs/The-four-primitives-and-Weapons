@@ -51,7 +51,8 @@ public final class WeaponJournalSmoke {
         check(WeaponJournalService.saveNote(owner, id, "刀の観察\n" + "a".repeat(600)), "Owner note save");
         check(records.entry(id.toString()).note().length() == 512, "Note bound");
         check(!WeaponJournalService.saveNote(other, id, "spoof"), "Note cannot unlock an undiscovered entry");
-        check(WeaponJournalDescriptions.description(id).contains("刀"), "Datapack description must load");
+        check(WeaponJournalDescriptions.description(id).contains("iron katana"), "English fallback description must load");
+        check(WeaponJournalDescriptions.descriptionKey(id).equals("journal.maw.entry.iron_katana"), "Description translation key must load");
         check(server.getCommands().performPrefixedCommand(owner.createCommandSourceStack().withPermission(0), "weaponjournal") == 1,
                 "Journal command must work without OP permission");
         check(owner.sent > 0 && other.sent == 0, "Open must send only to the requesting player");
@@ -115,6 +116,10 @@ public final class WeaponJournalSmoke {
             var discovery = new WeaponJournalPackets.Discovered(id);
             WeaponJournalPackets.Discovered.write(discovery, buf);
             check(discovery.equals(WeaponJournalPackets.Discovered.read(buf)), "Discovery packet roundtrip");
+            buf.clear();
+            var details = new WeaponJournalPackets.Details(id, "自分のメモ", WeaponJournalDescriptions.description(id), WeaponJournalDescriptions.descriptionKey(id));
+            WeaponJournalPackets.Details.write(details, buf);
+            check(details.equals(WeaponJournalPackets.Details.read(buf)), "Description translation metadata and private notes must roundtrip independently");
         } finally { buf.release(); }
         return "PASS discoveries and private bounded notes\nPASS datapack description\nPASS non-OP command and private packet delivery\nPASS first-discovery notification without repeats or backfill spam\nPASS book right-click and crafting recipe\nPASS melee attribution\nPASS death clone and NBT save/load\nPASS bounded catalog, note and discovery packets\nPASS\n";
     }

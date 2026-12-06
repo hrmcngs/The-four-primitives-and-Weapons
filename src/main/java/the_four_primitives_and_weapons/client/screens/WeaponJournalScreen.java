@@ -54,14 +54,17 @@ public final class WeaponJournalScreen extends Screen {
         button("×", bx + bw - 22, by + 5, 16, 16, this::onClose);
     }
     private Button button(String label, int x, int y, int w, int h, Runnable action) {
-        return addRenderableWidget(new PaperButton(x, y, w, h, Component.literal(label), b -> action.run()));
+        var button = addRenderableWidget(new PaperButton(x, y, w, h, Component.literal(label), b -> action.run()));
+        if (font.width(label) > w - 6) button.setTooltip(Tooltip.create(Component.literal(label)));
+        return button;
     }
+    private static String tr(String key, Object... args) { return I18n.get("journal.maw." + key, args); }
     private void buildBookmarks() {
         int visible = Math.max(1, (bh - 38) / 24);
         tabOffset = Math.max(0, Math.min(tabOffset, Math.max(0, categories.size() - visible)));
         for (int i = 0; i < visible && i + tabOffset < categories.size(); i++) {
             int index = i + tabOffset;
-            String id = categories.get(index), name = id.isEmpty() ? "全体" : categoryName(id);
+            String id = categories.get(index), name = id.isEmpty() ? tr("all_categories") : categoryName(id);
             long total = snapshot.rows().stream().filter(r -> id.isEmpty() || id.equals(r.category())).count();
             long found = snapshot.rows().stream().filter(r -> r.discovered() && (id.isEmpty() || id.equals(r.category()))).count();
             var tab = button(font.plainSubstrByWidth(name, 25), bx - 32, by + 8 + i * 24, 30, 22, () -> {
@@ -91,15 +94,15 @@ public final class WeaponJournalScreen extends Screen {
             int x = bx + side * half + 12 + (local % 3) * cellWidth;
             int y = by + 45 + (local / 3) * cellHeight;
             var cell = button("", x, y, cellWidth - 3, cellHeight - 3, () -> openEntry(row));
-            cell.setTooltip(Tooltip.create(Component.literal(row.discovered() ? stack(row).getHoverName().getString() : "未発見の武器")));
+            cell.setTooltip(Tooltip.create(Component.literal(row.discovered() ? stack(row).getHoverName().getString() : tr("unknown_weapon"))));
             cells.add(new Cell(cell, row));
         }
         button("◀", bx + 12, by + bh - 25, 24, 18, () -> { page--; rebuildWidgets(); }).active = page > 0;
         button("▶", bx + bw - 36, by + bh - 25, 24, 18, () -> { page++; rebuildWidgets(); }).active = page + 1 < pages;
-        button(new String[] {"すべて", "発見済み", "未発見"}[mode], bx + half + 14, by + 22, 76, 16,
+        button(tr(new String[] {"filter.all", "filter.discovered", "filter.unknown"}[mode]), bx + half + 14, by + 22, 76, 16,
                 () -> { mode = (mode + 1) % 3; page = 0; rebuildWidgets(); });
-        search = addRenderableWidget(new EditBox(font, bx + half - 80, by + bh + 5, 160, 18, Component.literal("武器を検索")));
-        search.setMaxLength(64); search.setValue(query); search.setHint(Component.literal("発見した武器を検索…"));
+        search = addRenderableWidget(new EditBox(font, bx + half - 80, by + bh + 5, 160, 18, Component.translatable("journal.maw.search")));
+        search.setMaxLength(64); search.setValue(query); search.setHint(Component.translatable("journal.maw.search_hint"));
         search.setResponder(value -> {
             int cursor = search.getCursorPosition();
             query = value; page = 0; rebuildWidgets();
@@ -116,22 +119,22 @@ public final class WeaponJournalScreen extends Screen {
     }
     private void backToIndex() { saveNote(); entryView = false; rebuildWidgets(); }
     private void buildEntry() {
-        button("← 一覧", bx + 12, by + bh - 25, 60, 18, this::backToIndex);
+        button(tr("back"), bx + 12, by + bh - 25, 60, 18, this::backToIndex);
         int index = filtered.indexOf(selected);
         button("◀", bx + half - 62, by + bh - 25, 22, 18, () -> openEntry(filtered.get(index - 1))).active = index > 0;
         button("▶", bx + half - 36, by + bh - 25, 22, 18, () -> openEntry(filtered.get(index + 1)))
                 .active = index >= 0 && index + 1 < filtered.size();
         if (!selected.discovered()) return;
         int rx = bx + half + 12, rw = bw - half - 26, tabWidth = rw / 3;
-        button("説明", rx, by + 43, tabWidth - 2, 18, () -> setDetailTab(0));
-        button("レシピ", rx + tabWidth, by + 43, tabWidth - 2, 18, () -> setDetailTab(1));
-        memoTab = button("メモ", rx + tabWidth * 2, by + 43, tabWidth - 2, 18, () -> setDetailTab(2));
+        button(tr("tab.description"), rx, by + 43, tabWidth - 2, 18, () -> setDetailTab(0));
+        button(tr("tab.recipe"), rx + tabWidth, by + 43, tabWidth - 2, 18, () -> setDetailTab(1));
+        memoTab = button(tr("tab.notes"), rx + tabWidth * 2, by + 43, tabWidth - 2, 18, () -> setDetailTab(2));
         text = addRenderableWidget(new TextPane(rx, by + 68, rw, Math.max(20, bh - 102)));
         notes = addRenderableWidget(new MultiLineEditBox(font, rx, by + 68, rw, Math.max(20, bh - 102),
-                Component.literal("使い心地や発見を書こう…"), Component.literal("この武器のメモ")));
+                Component.translatable("journal.maw.notes_hint"), Component.translatable("journal.maw.notes_label")));
         notes.setCharacterLimit(WeaponJournalData.MAX_NOTE); notes.setValue(noteDraft);
         notes.setValueListener(value -> { noteDraft = value; updateDetails(); });
-        save = button("メモを保存", rx, by + bh - 25, 88, 18, this::saveNote);
+        save = button(tr("save_notes"), rx, by + bh - 25, 88, 18, this::saveNote);
         updateDetails();
     }
     private void setDetailTab(int tab) { detailTab = tab; updateDetails(); }
@@ -141,14 +144,16 @@ public final class WeaponJournalScreen extends Screen {
         notes.visible = ready && detailTab == 2; notes.active = notes.visible;
         text.visible = ready && detailTab != 2;
         String content = detailTab == 1 ? recipeText : descriptionText.isBlank()
-                ? "説明はまだありません。メモに自分の発見を書き留めましょう。" : descriptionText;
+                ? tr("no_description") : descriptionText;
         text.setText(content);
         boolean dirty = ready && !noteDraft.equals(persistedNote);
-        save.active = dirty; memoTab.setMessage(Component.literal(dirty ? "メモ *" : "メモ"));
+        save.active = dirty; memoTab.setMessage(Component.literal(tr(dirty ? "tab.notes_dirty" : "tab.notes")));
     }
     public void applyDetails(WeaponJournalPackets.Details message) {
         if (selected == null || !selected.id().equals(message.id())) return;
-        persistedNote = message.note(); descriptionText = message.description();
+        persistedNote = message.note();
+        descriptionText = !message.descriptionKey().isEmpty() && I18n.exists(message.descriptionKey())
+                ? I18n.get(message.descriptionKey()) : message.description();
         if (loading) {
             noteDraft = message.note();
             if (notes != null) notes.setValue(noteDraft);
@@ -186,7 +191,7 @@ public final class WeaponJournalScreen extends Screen {
                 g.pose().pushPose(); g.pose().translate(center - 14, b.getY() + 3, 0); g.pose().scale(1.75f, 1.75f, 1);
                 g.renderItem(stack(row), 0, 0); g.pose().popPose();
             } else g.drawCenteredString(font, "?", center, b.getY() + 12, MUTED);
-            String name = row.discovered() ? stack(row).getHoverName().getString() : "未発見";
+            String name = row.discovered() ? stack(row).getHoverName().getString() : tr("filter.unknown");
             g.drawCenteredString(font, font.plainSubstrByWidth(name, b.getWidth() - 4), center, b.getY() + b.getHeight() - 11, INK);
         }
         if (entryView && selected != null && selected.discovered() && mouseX >= bx + 30 && mouseX < bx + half - 30
@@ -206,26 +211,26 @@ public final class WeaponJournalScreen extends Screen {
     }
     private void renderIndex(GuiGraphics g) {
         String kind = categories.get(categoryIndex);
-        String name = kind.isEmpty() ? "武器図鑑" : categoryName(kind);
+        String name = kind.isEmpty() ? title.getString() : categoryName(kind);
         g.drawString(font, name, bx + 14, by + 12, INK, false);
         long count = snapshot.rows().stream().filter(r -> r.discovered() && (kind.isEmpty() || kind.equals(r.category()))).count();
         long total = snapshot.rows().stream().filter(r -> kind.isEmpty() || kind.equals(r.category())).count();
-        g.drawString(font, "発見 " + count + " / " + total, bx + 14, by + 26, MUTED, false);
-        g.drawString(font, "収集と観察の記録", bx + half + 14, by + 10, INK, false);
-        if (filtered.isEmpty()) g.drawWordWrap(font, Component.literal("該当する武器がありません。分類や検索条件を変えてみましょう。"), bx + 20, by + 66, half - 40, MUTED);
+        g.drawString(font, tr("progress", count, total), bx + 14, by + 26, MUTED, false);
+        g.drawString(font, tr("collection_title"), bx + half + 14, by + 10, INK, false);
+        if (filtered.isEmpty()) g.drawWordWrap(font, Component.translatable("journal.maw.no_results"), bx + 20, by + 66, half - 40, MUTED);
         int pages = Math.max(1, (filtered.size() + 6 * gridRows - 1) / (6 * gridRows));
         g.drawCenteredString(font, Integer.toString(page * 2 + 1), bx + half / 2, by + bh - 20, MUTED);
         g.drawCenteredString(font, (page * 2 + 2) + " / " + (pages * 2), bx + half + half / 2, by + bh - 20, MUTED);
-        if (snapshot.available() > snapshot.rows().size()) g.drawString(font, "収録上限に達しています", bx, by - 16, 0xFFFFFFFF, false);
+        if (snapshot.available() > snapshot.rows().size()) g.drawString(font, tr("catalog_limit"), bx, by - 16, 0xFFFFFFFF, false);
     }
     private void renderEntry(GuiGraphics g) {
-        String name = selected.discovered() ? stack(selected).getHoverName().getString() : "未発見の武器";
+        String name = selected.discovered() ? stack(selected).getHoverName().getString() : tr("unknown_weapon");
         g.drawString(font, font.plainSubstrByWidth(name, half - 26), bx + 14, by + 12, INK, false);
         g.drawString(font, categoryName(selected.category()), bx + 14, by + 26, MUTED, false);
-        g.drawString(font, "観察の記録", bx + half + 14, by + 14, INK, false);
+        g.drawString(font, tr("entry_title"), bx + half + 14, by + 14, INK, false);
         if (!selected.discovered()) {
             g.drawCenteredString(font, "?", bx + half / 2, by + 76, MUTED);
-            g.drawWordWrap(font, Component.literal("この武器を入手すると、姿と記録が明らかになります。"), bx + half + 16, by + 62, half - 32, MUTED);
+            g.drawWordWrap(font, Component.translatable("journal.maw.unlock_hint"), bx + half + 16, by + 62, half - 32, MUTED);
             return;
         }
         float scale = Math.min(5, Math.max(1, (bh - 142) / 16f));
@@ -236,7 +241,7 @@ public final class WeaponJournalScreen extends Screen {
             if (y > by + bh - 38) break;
             g.drawString(font, font.plainSubstrByWidth(line, half - 28), bx + 14, y, MUTED, false); y += 12;
         }
-        if (loading) g.drawString(font, "記録を読み込み中…", bx + half + 16, by + 76, MUTED, false);
+        if (loading) g.drawString(font, tr("loading"), bx + half + 16, by + 76, MUTED, false);
         if (detailTab == 2 && !loading) g.drawString(font, noteDraft.length() + " / 512", bx + bw - 76, by + bh - 21, MUTED, false);
     }
     private List<String> stats(WeaponJournalPackets.Row row) {
@@ -244,12 +249,12 @@ public final class WeaponJournalScreen extends Screen {
         List<String> lines = new ArrayList<>();
         var modifiers = stack.getAttributeModifiers(EquipmentSlot.MAINHAND);
         if (!modifiers.get(Attributes.ATTACK_DAMAGE).isEmpty()) {
-            lines.add(String.format(Locale.ROOT, "基礎攻撃力 %.1f / 速度 %.2f",
-                    attribute(stack, Attributes.ATTACK_DAMAGE, 1), attribute(stack, Attributes.ATTACK_SPEED, 4)));
+            lines.add(tr("stats.attack", String.format(Locale.ROOT, "%.1f", attribute(stack, Attributes.ATTACK_DAMAGE, 1)),
+                    String.format(Locale.ROOT, "%.2f", attribute(stack, Attributes.ATTACK_SPEED, 4))));
         }
-        if (stack.isDamageableItem()) lines.add("耐久値 " + stack.getMaxDamage());
-        lines.add("初回発見 " + (row.day() + 1) + "日目");
-        lines.add("近接命中 " + row.hits() + " / 討伐 " + row.kills());
+        if (stack.isDamageableItem()) lines.add(tr("stats.durability", stack.getMaxDamage()));
+        lines.add(tr("stats.first_found", row.day() + 1));
+        lines.add(tr("stats.combat", row.hits(), row.kills()));
         return lines;
     }
     private static double attribute(ItemStack stack, Attribute attribute, double base) {
@@ -266,18 +271,18 @@ public final class WeaponJournalScreen extends Screen {
         if (mc.level == null) return "";
         var recipes = mc.level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
                 .filter(r -> r.getResultItem(mc.level.registryAccess()).is(stack(row).getItem())).sorted(Comparator.comparing(r -> r.getId().toString())).toList();
-        if (recipes.isEmpty()) return "クラフトレシピは登録されていません。\n\n探索・取引・専用の加工台などで手に入る可能性があります。";
-        StringBuilder result = new StringBuilder("作業台での材料一覧です。配置はレシピブックで確認してください。\n\n");
+        if (recipes.isEmpty()) return tr("recipe.none");
+        StringBuilder result = new StringBuilder(tr("recipe.intro") + "\n\n");
         for (var recipe : recipes.subList(0, Math.min(8, recipes.size()))) {
-            result.append(recipe.getResultItem(mc.level.registryAccess()).getCount()).append("個作成\n");
+            result.append(tr("recipe.output", recipe.getResultItem(mc.level.registryAccess()).getCount())).append('\n');
             for (var ingredient : recipe.getIngredients()) {
                 var alternatives = ingredient.getItems();
-                if (alternatives.length > 0) result.append("・").append(alternatives[0].getHoverName().getString())
-                        .append(alternatives.length > 1 ? " など" : "").append('\n');
+                if (alternatives.length > 0) result.append(tr("recipe.ingredient", alternatives[0].getHoverName().getString()))
+                        .append(alternatives.length > 1 ? tr("recipe.alternatives") : "").append('\n');
             }
             result.append('\n');
         }
-        if (recipes.size() > 8) result.append("ほか ").append(recipes.size() - 8).append("件\n");
+        if (recipes.size() > 8) result.append(tr("recipe.more", recipes.size() - 8)).append('\n');
         return result.toString();
     }
     private ItemStack stack(WeaponJournalPackets.Row row) {
@@ -289,20 +294,21 @@ public final class WeaponJournalScreen extends Screen {
     private static String categoryName(String id) {
         String key = "weapon_type.the_four_primitives_and_weapons." + id;
         if (I18n.exists(key)) return I18n.get(key);
-        return switch (id) { case "ranged" -> "弓・遠距離"; case "shield" -> "盾"; case "axe" -> "斧";
-            case "spear" -> "槍"; case "sword" -> "剣"; case "other" -> "その他"; default -> id; };
+        String fallback = "journal.maw.category." + id;
+        return I18n.exists(fallback) ? I18n.get(fallback) : id;
     }
     private final class PaperButton extends Button {
         PaperButton(int x, int y, int w, int h, Component label, OnPress action) { super(x, y, w, h, label, action, DEFAULT_NARRATION); }
         @Override protected void renderWidget(GuiGraphics g, int x, int y, float delta) {
             g.fill(getX(), getY(), getX() + width, getY() + height, isHoveredOrFocused() ? 0xFFD7C89F : 0xFFE1D4B0);
             g.fill(getX(), getY() + height - 1, getX() + width, getY() + height, 0x5573644E);
-            g.drawCenteredString(font, getMessage(), getX() + width / 2, getY() + (height - 8) / 2, active ? INK : MUTED);
+            g.drawCenteredString(font, font.plainSubstrByWidth(getMessage().getString(), Math.max(0, width - 6)),
+                    getX() + width / 2, getY() + (height - 8) / 2, active ? INK : MUTED);
         }
     }
     private final class TextPane extends AbstractScrollWidget {
         private String content = "";
-        TextPane(int x, int y, int w, int h) { super(x, y, w, h, Component.literal("武器の情報")); }
+        TextPane(int x, int y, int w, int h) { super(x, y, w, h, Component.translatable("journal.maw.information")); }
         void setText(String value) { if (!content.equals(value)) { content = value; setScrollAmount(0); } }
         @Override protected int getInnerHeight() { return font.wordWrapHeight(content, width - 8) + 8; }
         @Override protected double scrollRate() { return font.lineHeight; }

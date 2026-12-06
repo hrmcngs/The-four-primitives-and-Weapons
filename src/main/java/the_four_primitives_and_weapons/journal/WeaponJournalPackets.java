@@ -47,10 +47,11 @@ public final class WeaponJournalPackets {
             context.setPacketHandled(true);
         }
     }
-    public record Details(ResourceLocation id, String note, String description) {
-        public static Details read(FriendlyByteBuf buf) { return new Details(new ResourceLocation(buf.readUtf(256)), buf.readUtf(512), buf.readUtf(2048)); }
+    public record Details(ResourceLocation id, String note, String description, String descriptionKey) {
+        public static Details read(FriendlyByteBuf buf) { return new Details(new ResourceLocation(buf.readUtf(256)), buf.readUtf(512), buf.readUtf(2048), buf.readUtf(256)); }
         public static void write(Details message, FriendlyByteBuf buf) {
             buf.writeUtf(message.id.toString(), 256); buf.writeUtf(message.note, 512); buf.writeUtf(message.description, 2048);
+            buf.writeUtf(message.descriptionKey, 256);
         }
         public static void handle(Details message, Supplier<NetworkEvent.Context> supplier) {
             var context = supplier.get();

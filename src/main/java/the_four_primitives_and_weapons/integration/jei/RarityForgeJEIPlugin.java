@@ -27,6 +27,7 @@ public class RarityForgeJEIPlugin implements IModPlugin {
 
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
+        registration.addRecipeCategories(new CauldronBrewingCategory(registration.getJeiHelpers().getGuiHelper()));
         registration.addRecipeCategories(
                 new RarityForgeRecipeCategory(registration.getJeiHelpers().getGuiHelper()));
         registration.addRecipeCategories(
@@ -37,6 +38,9 @@ public class RarityForgeJEIPlugin implements IModPlugin {
 
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
+        CauldronBrewingJeiSync.register(registration);
+        registration.addIngredientInfo(new ItemStack(TheFourPrimitivesAndWeaponsModItems.ALCHEMICAL_BURNER.get()), VanillaTypes.ITEM_STACK,
+                Component.translatable("burner.maw.jei"));
         registration.addRecipes(RarityForgeRecipeCategory.RECIPE_TYPE, RarityForgeNewRecipes.build());
         // 旧 rarity_forge_recipes/*.json を JEI に表示
         registration.addRecipes(RarityForgeLegacyRecipeCategory.RECIPE_TYPE, RarityForgeRecipes.getAll());
@@ -161,6 +165,8 @@ public class RarityForgeJEIPlugin implements IModPlugin {
 
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
+        registration.addRecipeCatalyst(new ItemStack(Items.CAULDRON), CauldronBrewingCategory.TYPE);
+        registration.addRecipeCatalyst(new ItemStack(TheFourPrimitivesAndWeaponsModItems.ALCHEMICAL_BURNER.get()), CauldronBrewingCategory.TYPE);
         registration.addRecipeCatalyst(
                 new ItemStack(RarityForgeRegistration.getBlock()),
                 RarityForgeRecipeCategory.RECIPE_TYPE);
@@ -173,6 +179,9 @@ public class RarityForgeJEIPlugin implements IModPlugin {
                 new ItemStack(RarityForgeRegistration.getBlock()),
                 mezz.jei.api.constants.RecipeTypes.CRAFTING);
     }
+
+    @Override public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime runtime) { CauldronBrewingJeiSync.available(runtime); }
+    @Override public void onRuntimeUnavailable() { CauldronBrewingJeiSync.unavailable(); }
 
     @Override
     public void registerRecipeTransferHandlers(

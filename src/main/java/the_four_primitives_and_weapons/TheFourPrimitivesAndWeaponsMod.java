@@ -115,7 +115,7 @@ public class TheFourPrimitivesAndWeaponsMod {
 		// ( 機織り模様機能は廃止: 個性は 仕立て [ 木目/着せ/刻/漆各種/石目/鮫 ] + 染色 で出す )
 	}
 
-	private static final String PROTOCOL_VERSION = "4";
+	private static final String PROTOCOL_VERSION = "6";
 	public static final SimpleChannel PACKET_HANDLER = NetworkRegistry.newSimpleChannel(new ResourceLocation(MODID, MODID), () -> PROTOCOL_VERSION, PROTOCOL_VERSION::equals, PROTOCOL_VERSION::equals);
 	private static int messageID = 0;
 

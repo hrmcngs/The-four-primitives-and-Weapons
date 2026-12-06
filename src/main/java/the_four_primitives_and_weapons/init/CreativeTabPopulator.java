@@ -139,6 +139,7 @@ public class CreativeTabPopulator {
             }
 			event.accept(CustomEntityInit.GUIDE_BOOK);
 			event.accept(TheFourPrimitivesAndWeaponsModItems.WEAPON_FIELD_JOURNAL);
+			event.accept(TheFourPrimitivesAndWeaponsModItems.ALCHEMICAL_BURNER);
 			event.accept(CustomEntityInit.MANA_POTION);
 			event.accept(CustomEntityInit.UNDEAD_ARMY_BANISH);
 		}

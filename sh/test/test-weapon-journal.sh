@@ -12,7 +12,8 @@ allprojects {
         def scratch = new File(System.getProperty('maw.journalSmokeDir'))
         tasks.register('compileWeaponJournalSmoke', JavaCompile) {
             dependsOn tasks.named('classes')
-            source = project.fileTree('tests/weapon-journal') { include '*.java' }
+            source = project.fileTree(System.getenv('MAW_SMOKE_SOURCES') ?: 'tests/weapon-journal') { include '*.java' }
+            source project.file('tests/weapon-journal/WeaponJournalSmokeAgent.java')
             classpath = project.sourceSets.main.runtimeClasspath
             destinationDirectory = new File(scratch, 'classes')
             options.compilerArgs += ['-proc:none']

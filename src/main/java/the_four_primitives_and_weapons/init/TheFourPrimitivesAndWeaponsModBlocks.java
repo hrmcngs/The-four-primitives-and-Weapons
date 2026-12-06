@@ -34,6 +34,7 @@ import the_four_primitives_and_weapons.TheFourPrimitivesAndWeaponsMod;
 
 public class TheFourPrimitivesAndWeaponsModBlocks {
 	public static final DeferredRegister<Block> REGISTRY = DeferredRegister.create(ForgeRegistries.BLOCKS, TheFourPrimitivesAndWeaponsMod.MODID);
+	public static final RegistryObject<Block> ALCHEMICAL_BURNER = REGISTRY.register("alchemical_burner", the_four_primitives_and_weapons.brewing.AlchemicalBurnerBlock::new);
 	public static final RegistryObject<Block> ROSE = REGISTRY.register("rose", () -> new RoseBlock());
 	public static final RegistryObject<Block> CROSS = REGISTRY.register("cross", () -> new CrossBlock());
 	public static final RegistryObject<Block> STONE_BRICKS_TRAP_DOOR = REGISTRY.register("stone_bricks_trap_door", () -> new StoneBricksTrapDoorBlock());

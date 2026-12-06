@@ -54,13 +54,15 @@ public class CauldronPotionHandler {
 		if (!(event.level instanceof ServerLevel sl)) return;
 		if ((sl.getGameTime() % 6) != 0) return; // 間引き
 		CauldronPotionData pdata = CauldronPotionData.get(sl);
-		if (pdata.positions().isEmpty()) return;
+		var positions = pdata.positions();
+		if (positions.isEmpty()) return;
 		CauldronColorData cdata = CauldronColorData.get(sl);
-		for (long key : pdata.positions()) {
+		for (long key : positions) {
 			BlockPos pos = BlockPos.of(key);
 			if (!sl.isLoaded(pos)) continue;
 			BlockState st = sl.getBlockState(pos);
-			if (!st.is(Blocks.WATER_CAULDRON)) continue;
+			if (!st.is(Blocks.WATER_CAULDRON)) { pdata.remove(pos); cdata.removeColor(pos); syncRemove(sl, pos); continue; }
+			the_four_primitives_and_weapons.brewing.CauldronBrewing.tryDroppedIngredients(sl, pos);
 			Integer col = cdata.getColor(pos);
 			if (col == null) continue;
 			float r = ((col >> 16) & 0xFF) / 255.0f;
@@ -101,7 +103,10 @@ public class CauldronPotionHandler {
 		if (!isWaterCauldron && !isEmptyCauldron) return;
 
 		ItemStack held = event.getItemStack();
-		boolean isPotion = held.getItem() == Items.POTION && !PotionUtils.getMobEffects(held).isEmpty();
+		boolean isPotion = held.is(Items.POTION) && (PotionUtils.getPotion(held) != net.minecraft.world.item.alchemy.Potions.EMPTY
+				|| !PotionUtils.getMobEffects(held).isEmpty());
+		// Ordinary water remains vanilla water, so dyeing and blood storage keep working.
+		if (PotionUtils.getPotion(held) == net.minecraft.world.item.alchemy.Potions.WATER && PotionUtils.getMobEffects(held).isEmpty()) isPotion = false;
 		boolean isEmptyBottle = held.getItem() == Items.GLASS_BOTTLE;
 		if (!isPotion && !isEmptyBottle) return;
 
@@ -139,16 +144,23 @@ public class CauldronPotionHandler {
 	                            CauldronPotionData pdata, CauldronColorData cdata, boolean isWaterCauldron) {
 		int curLevel = isWaterCauldron ? state.getValue(LayeredCauldronBlock.LEVEL) : 0;
 		if (curLevel >= MAX_LEVEL) {
-			player.displayClientMessage(net.minecraft.network.chat.Component.literal("§c大釜がいっぱいです"), true);
+			player.displayClientMessage(net.minecraft.network.chat.Component.translatable("brewing.maw.full"), true);
 			return;
 		}
-
-		List<MobEffectInstance> merged = merge(pdata.getEffects(pos), PotionUtils.getMobEffects(held));
+		ItemStack stored = pdata.getPotion(pos);
+		// A newly placed empty cauldron must never inherit stale contents at this coordinate.
+		if (!isWaterCauldron) { pdata.remove(pos); stored = ItemStack.EMPTY; }
+		if (stored.isEmpty() && curLevel > 0) stored = PotionUtils.setPotion(new ItemStack(Items.POTION), net.minecraft.world.item.alchemy.Potions.WATER);
+		boolean same = !stored.isEmpty() && ItemStack.isSameItemSameTags(stored, held);
+		if (!stored.isEmpty() && !same && (PotionUtils.getMobEffects(stored).isEmpty() || PotionUtils.getMobEffects(held).isEmpty())) {
+			player.displayClientMessage(net.minecraft.network.chat.Component.translatable("brewing.maw.different_base"), true);
+			return;
+		}
 		int newLevel = curLevel + 1;
 		sl.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, newLevel));
-		pdata.setEffects(pos, merged);
-
-		int color = PotionUtils.getColor(merged);
+		if (stored.isEmpty() || same) pdata.setPotion(pos, held);
+		else pdata.setEffects(pos, merge(PotionUtils.getMobEffects(stored), PotionUtils.getMobEffects(held)));
+		int color = PotionUtils.getColor(pdata.getPotion(pos));
 		cdata.setColor(pos, color);
 		syncColor(sl, pos, color);
 
@@ -163,15 +175,8 @@ public class CauldronPotionHandler {
 	/** 混ざったポーションを 1 回分（水位-1）取り出す。 空になったら空の大釜へ。 */
 	private static void fillOut(ServerLevel sl, BlockPos pos, BlockState state, ItemStack held, Player player,
 	                             CauldronPotionData pdata, CauldronColorData cdata) {
-		List<MobEffectInstance> effs = pdata.getEffects(pos);
-		if (effs == null || effs.isEmpty()) return;
-
-		ItemStack out = new ItemStack(Items.POTION);
-		PotionUtils.setCustomEffects(out, copyOf(effs));
-		// 混ざった色をガラス瓶 ( 液体 ) にも反映 ( 大釜の表示色をそのまま使う )
-		Integer mixColor = cdata.getColor(pos);
-		out.getOrCreateTag().putInt("CustomPotionColor",
-				mixColor != null ? mixColor : PotionUtils.getColor(effs));
+		ItemStack out = pdata.getPotion(pos);
+		if (out.isEmpty()) return;
 
 		int lvl = state.getValue(LayeredCauldronBlock.LEVEL);
 		if (lvl <= 1) {
@@ -205,19 +210,13 @@ public class CauldronPotionHandler {
 		return new ArrayList<>(m.values());
 	}
 
-	private static List<MobEffectInstance> copyOf(List<MobEffectInstance> src) {
-		List<MobEffectInstance> out = new ArrayList<>(src.size());
-		for (MobEffectInstance e : src) out.add(new MobEffectInstance(e));
-		return out;
-	}
-
-	private static void syncColor(ServerLevel sl, BlockPos pos, int color) {
+	public static void syncColor(ServerLevel sl, BlockPos pos, int color) {
 		TheFourPrimitivesAndWeaponsMod.PACKET_HANDLER.send(
 				PacketDistributor.TRACKING_CHUNK.with(() -> sl.getChunkAt(pos)),
 				new CauldronColorMessage(false, new long[]{pos.asLong()}, new int[]{color}));
 	}
 
-	private static void syncRemove(ServerLevel sl, BlockPos pos) {
+	public static void syncRemove(ServerLevel sl, BlockPos pos) {
 		TheFourPrimitivesAndWeaponsMod.PACKET_HANDLER.send(
 				PacketDistributor.TRACKING_CHUNK.with(() -> sl.getChunkAt(pos)),
 				new CauldronColorMessage(false, new long[]{pos.asLong()}, new int[]{CauldronColorMessage.REMOVE}));

@@ -18,6 +18,7 @@ import the_four_primitives_and_weapons.TheFourPrimitivesAndWeaponsMod;
 
 public class TheFourPrimitivesAndWeaponsModBlockEntities {
 	public static final DeferredRegister<BlockEntityType<?>> REGISTRY = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, TheFourPrimitivesAndWeaponsMod.MODID);
+	public static final RegistryObject<BlockEntityType<?>> ALCHEMICAL_BURNER = register("alchemical_burner", TheFourPrimitivesAndWeaponsModBlocks.ALCHEMICAL_BURNER, the_four_primitives_and_weapons.brewing.AlchemicalBurnerBlockEntity::new);
 	public static final RegistryObject<BlockEntityType<?>> CUSTOM_CRAFTER_CRAFTING = register("custom_crafter_crafting", TheFourPrimitivesAndWeaponsModBlocks.CUSTOM_CRAFTER_CRAFTING, CustomCrafterCraftingBlockEntity::new);
 	public static final RegistryObject<BlockEntityType<?>> ITEM_STAN = register("item_stan", TheFourPrimitivesAndWeaponsModBlocks.ITEM_STAN, ItemStanBlockEntity::new);
 

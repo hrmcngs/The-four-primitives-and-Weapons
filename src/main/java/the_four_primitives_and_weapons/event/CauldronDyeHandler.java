@@ -57,6 +57,12 @@ public class CauldronDyeHandler {
 		if (held.getItem() == net.minecraft.world.item.Items.WATER_BUCKET) {
 			if (!level.isClientSide) {
 				ServerLevel sl = (ServerLevel) level;
+				if (isWaterCauldron && the_four_primitives_and_weapons.world.CauldronPotionData.get(sl).has(pos)) {
+					event.setCanceled(true);
+					event.setCancellationResult(InteractionResult.SUCCESS);
+					event.getEntity().displayClientMessage(net.minecraft.network.chat.Component.translatable("brewing.maw.use_bottle"), true);
+					return;
+				}
 				CauldronColorData.get(sl).removeColor(pos);
 				the_four_primitives_and_weapons.world.CauldronPotionData.get(sl).remove(pos); // ポーションも消す
 				syncRemove(sl, pos);
@@ -65,6 +71,8 @@ public class CauldronDyeHandler {
 		}
 
 		if (!isWaterCauldron) return; // 以降は水入り大釜のみ
+		// A datapack may use a dye as a brewing ingredient; let the heated-brewing handler decide.
+		if (level instanceof ServerLevel sl && the_four_primitives_and_weapons.brewing.CauldronBrewing.recognizes(sl, pos, held)) return;
 
 		boolean isDye = held.getItem() instanceof DyeItem;
 		boolean isDyeable = held.getItem() instanceof DyeableLeatherItem;

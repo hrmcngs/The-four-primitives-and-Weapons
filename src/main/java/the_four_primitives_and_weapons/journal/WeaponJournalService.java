@@ -72,7 +72,8 @@ public final class WeaponJournalService {
     public static void details(ServerPlayer player, ResourceLocation id) {
         var record = data(player);
         if (!record.seen(id.toString())) return;
-        send(player, new WeaponJournalPackets.Details(id, record.entry(id.toString()).note(), WeaponJournalDescriptions.description(id)));
+        send(player, new WeaponJournalPackets.Details(id, record.entry(id.toString()).note(),
+                WeaponJournalDescriptions.description(id), WeaponJournalDescriptions.descriptionKey(id)));
     }
     public static boolean saveNote(ServerPlayer player, ResourceLocation id, String text) {
         return data(player).note(id.toString(), text);
