@@ -1,15 +1,33 @@
-// Keep a running development game independent of compileJava/processResources.
-// Gradle and IDE rebuilds may delete/recreate the normal output directories.
-def runtimeSnapshots = []
-def isolateModRuntime = { JavaExec launch ->
-    def modId = 'the_four_primitives_and_weapons'
-    def original = launch.environment['MOD_CLASSES']?.toString()
-    if (!original || !original.contains(modId + '%%')) {
-        throw new GradleException("Cannot isolate ${launch.name}: MOD_CLASSES is missing ${modId}")
+buildscript {
+    // Applied scripts do not inherit the main script's ForgeGradle plugin classes.
+    dependencies { classpath files(rootProject.buildscript.configurations.classpath) }
+}
+
+import net.minecraftforge.gradle.common.util.runs.RunConfigGenerator
+
+// Use ForgeGradle's token resolution before MinecraftRunTask.exec() populates
+// JavaExec.environment/systemProperties. A doFirst cannot read those values yet.
+abstract class DevRuntimeSnapshotTokens extends RunConfigGenerator {
+    static Map resolve(Project project, def launch) {
+        def config = launch.runConfig.get()
+        configureTokensLazy(project, config, mapModClassesToGradle(project, config),
+                launch.minecraftArtifacts, launch.runtimeClasspathArtifacts)
     }
-    def root = file('run/.mod-runtime')
+}
+
+def runtimeSnapshots = []
+def isolateModRuntime = { JavaExec launch, Map snapshotSources ->
+    def modId = 'the_four_primitives_and_weapons'
+    def config = launch.runConfig.get()
+    def tokens = DevRuntimeSnapshotTokens.resolve(project, launch)
+    def configured = config.environment['MOD_CLASSES'] ?: launch.environment['MOD_CLASSES']
+    def original = configured ? config.replace(tokens, configured.toString()) : null
+    if (!original || !original.contains(modId + '%%'))
+        throw new GradleException("Cannot isolate ${launch.name}: run configuration is missing ${modId}")
+
+    def root = new File(file(config.workingDirectory), '.mod-runtime')
     root.mkdirs()
-    def snapshot = java.nio.file.Files.createTempDirectory(root.toPath(), launch.name + '-').toFile()
+    def snapshot = java.nio.file.Files.createTempDirectory(root.toPath(), launch.name + '-').toFile().canonicalFile
     runtimeSnapshots.add(snapshot)
     def replacements = [:]
     def entries = original.split(java.util.regex.Pattern.quote(File.pathSeparator)).collect { entry ->
@@ -21,68 +39,103 @@ def isolateModRuntime = { JavaExec launch ->
             project.copy { from source; into target }
             replacements[source] = target
         }
-        return modId + '%%' + replacements[source].absolutePath
+        modId + '%%' + replacements[source].absolutePath
     }
+    def remap = { path ->
+        def canonical = file(path).canonicalFile
+        replacements.containsKey(canonical) ? replacements[canonical] : canonical
+    }
+
+    // ForgeGradle assigns these during exec(), after doFirst. Update its source
+    // configuration too, otherwise it would restore the original launch paths.
+    config.environment 'MOD_CLASSES', entries.join(File.pathSeparator)
     launch.environment 'MOD_CLASSES', entries.join(File.pathSeparator)
-    launch.classpath = files(launch.classpath.files.collect { path ->
-        replacements.containsKey(path.canonicalFile) ? replacements[path.canonicalFile] : path.canonicalFile
-    }.unique())
-    // Forge discovers services from both Java's classpath and its legacy path
-    // list. A cache symlink and its real path otherwise discover fmlloader twice.
+    def allSources = config.allSources.toList()
+    def selectedSources = allSources.findAll { source ->
+        source.output.files.any { replacements.containsKey(it.canonicalFile) }
+    }
+    selectedSources.each { source ->
+        def isolated = snapshotSources[source]
+        if (!isolated) throw new GradleException("No snapshot source set for ${source.name}")
+        isolated.output.classesDirs.setFrom(source.output.classesDirs.files.collect(remap))
+        isolated.output.resourcesDir = remap(source.output.resourcesDir)
+        isolated.runtimeClasspath = files(source.runtimeClasspath.files.collect(remap).unique())
+    }
+    def sourceReplacement = { source -> selectedSources.contains(source) ? snapshotSources[source] : source }
+    config.sources = allSources.collect(sourceReplacement)
+    config.mods.each { mod ->
+        if (!mod.sources.isEmpty()) mod.sources = mod.sources.collect(sourceReplacement)
+        else if (mod.name == modId) mod.sources = [snapshotSources[sourceSets.main]]
+    }
+    launch.classpath = files(launch.classpath.files.collect(remap).unique())
+
+    // Forge discovers services from Java's classpath and its legacy path list.
+    // Canonicalize symlink aliases so fmlloader is not discovered twice.
     def legacyKey = 'legacyClassPath.file'
-    def legacyPath = launch.systemProperties[legacyKey]
-    if (legacyPath) {
-        def legacyFile = file(legacyPath.toString())
+    def legacySpec = config.properties[legacyKey] ?: launch.systemProperties[legacyKey]
+    if (legacySpec) {
+        def legacyFile = file(config.replace(tokens, legacySpec.toString()))
         if (!legacyFile.isFile()) throw new GradleException("Missing Forge classpath: ${legacyFile}")
-        def paths = legacyFile.readLines('UTF-8').findAll { !it.isBlank() }.collect { entry ->
-            def source = file(entry).canonicalFile
-            (replacements.containsKey(source) ? replacements[source] : source).absolutePath
-        }.unique()
+        def paths = legacyFile.readLines('UTF-8').findAll { !it.isBlank() }.collect { remap(it).absolutePath }.unique()
         def target = new File(snapshot, 'minecraft-classpath.txt')
         target.setText(paths.join(System.lineSeparator()) + System.lineSeparator(), 'UTF-8')
+        config.property legacyKey, target.absolutePath
         launch.systemProperty legacyKey, target.absolutePath
     }
     def mappingKey = 'mixin.env.refMapRemappingFile'
-    def mapping = launch.systemProperties[mappingKey]
-    if (mapping && file(mapping.toString()).isFile()) {
-        def target = new File(snapshot, 'output.srg')
-        java.nio.file.Files.copy(file(mapping.toString()).toPath(), target.toPath())
-        launch.systemProperty mappingKey, target.absolutePath
+    def mappingSpec = config.properties[mappingKey] ?: launch.systemProperties[mappingKey]
+    if (mappingSpec) {
+        def mapping = file(config.replace(tokens, mappingSpec.toString()))
+        if (mapping.isFile()) {
+            def target = new File(snapshot, 'output.srg')
+            java.nio.file.Files.copy(mapping.toPath(), target.toPath())
+            config.property mappingKey, target.absolutePath
+            launch.systemProperty mappingKey, target.absolutePath
+        }
     }
+    launch.systemProperty 'runtime.snapshot.root', snapshot.absolutePath
+    launch.systemProperty 'runtime.snapshot.originalOutputs', replacements.keySet().collect { it.absolutePath }.join(File.pathSeparator)
     logger.lifecycle("${launch.name}: isolated MOD runtime at ${snapshot}")
-    return [snapshot: snapshot, replacements: replacements]
 }
 
+def originalSourceSets = sourceSets.toList()
+def snapshotSourcesByLaunch = ['runClient', 'runServer'].collectEntries { name ->
+    [(name): originalSourceSets.collectEntries { source ->
+        [(source): sourceSets.create("${name}${source.name.capitalize()}RuntimeSnapshot")]
+    }]
+}
 tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach { launch ->
-    doFirst { isolateModRuntime(launch as JavaExec) }
+    // Separate source sets leave main's outputs/classpath untouched for rebuilds.
+    def snapshots = snapshotSourcesByLaunch[launch.name]
+    doFirst { isolateModRuntime(launch as JavaExec, snapshots) }
 }
 
-tasks.register('verifyDevRuntimeSnapshot') {
-    dependsOn 'classes', 'prepareRunClient'
-    doLast {
-        def launch = tasks.named('runClient').get() as JavaExec
-        def result = isolateModRuntime(launch)
-        def helper = 'the_four_primitives_and_weapons/util/CuriosElytraHelper.class'
-        assert result.replacements.values().any { new File(it, helper).isFile() }
-        result.replacements.each { source, target ->
-            assert !launch.classpath.files.any { it.canonicalFile == source }
-            project.fileTree(source).files.each { sourceFile ->
-                def relative = source.toPath().relativize(sourceFile.toPath())
-                def copied = target.toPath().resolve(relative).toFile()
-                assert copied.isFile() && java.util.Arrays.equals(sourceFile.bytes, copied.bytes)
+def probeClasses = layout.buildDirectory.dir('runtimeSnapshotProbe')
+def compileProbe = tasks.register('compileDevRuntimeSnapshotProbe', JavaCompile) {
+    source = files('tests/RuntimeSnapshotProbe.java')
+    classpath = files()
+    destinationDirectory = probeClasses
+    options.encoding = 'UTF-8'
+}
+def verifySnapshot = tasks.register('verifyDevRuntimeSnapshot') {
+    group = 'verification'
+    description = 'Exercise real Forge client/server launch configuration without starting Minecraft'
+    dependsOn compileProbe, 'runClient', 'runServer'
+    doLast { logger.lifecycle('Development runtime snapshot: client/server subprocess checks passed.') }
+}
+tasks.matching { it.name in ['runClient', 'runServer'] }.configureEach { mustRunAfter compileProbe }
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(verifySnapshot.get())) {
+        ['runClient', 'runServer'].each { name ->
+            tasks.named(name, JavaExec).configure {
+                mainClass.set('RuntimeSnapshotProbe')
+                classpath += files(probeClasses)
             }
         }
-        assert launch.environment['MOD_CLASSES'].contains(result.snapshot.absolutePath)
-        assert launch.classpath.files.every { it == it.canonicalFile }
-        def legacy = file(launch.systemProperties['legacyClassPath.file'].toString()).readLines('UTF-8')
-        assert legacy.size() == legacy.unique(false).size()
-        assert legacy.every { file(it).absolutePath == file(it).canonicalPath }
-        assert legacy.count { new File(it).name.startsWith('fmlloader-') } == 1
-        logger.lifecycle('Development runtime snapshot: class/resource copies and launch paths verified.')
     }
 }
 
-// Only delete snapshots owned by this Gradle invocation, after its game exits.
+// Delete only snapshots owned by this invocation, after its subprocesses exit.
 gradle.buildFinished {
     runtimeSnapshots.each { project.delete(it) }
 }

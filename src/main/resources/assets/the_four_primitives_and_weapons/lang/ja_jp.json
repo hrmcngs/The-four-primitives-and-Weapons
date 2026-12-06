@@ -1,4 +1,6 @@
 {
+  "journal.maw.discovered": "武器図鑑に新しい発見！",
+  "item.the_four_primitives_and_weapons.weapon_field_journal": "武器図鑑",
   "command.the_four_primitives_and_weapons.astronomy.aurora": " / オーロラ: %s",
   "hud.the_four_primitives_and_weapons.swordgrave.ready": "装甲堅牢 ─ 側面・背面を狙え",
   "hud.the_four_primitives_and_weapons.swordgrave.thrust": "突きの予告 ─ 横へ回避",

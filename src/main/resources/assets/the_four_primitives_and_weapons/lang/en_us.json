@@ -1,4 +1,6 @@
 {
+  "journal.maw.discovered": "New weapon discovered!",
+  "item.the_four_primitives_and_weapons.weapon_field_journal": "Weapon Field Journal",
   "command.the_four_primitives_and_weapons.astronomy.aurora": " / Aurora: %s",
   "hud.the_four_primitives_and_weapons.swordgrave.ready": "Armoured — strike the flanks or rear",
   "hud.the_four_primitives_and_weapons.swordgrave.thrust": "Thrust incoming — sidestep",

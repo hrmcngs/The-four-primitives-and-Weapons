@@ -138,6 +138,7 @@ public class CreativeTabPopulator {
                 event.accept(TicexCastingRegistrar.KATANA);
             }
 			event.accept(CustomEntityInit.GUIDE_BOOK);
+			event.accept(TheFourPrimitivesAndWeaponsModItems.WEAPON_FIELD_JOURNAL);
 			event.accept(CustomEntityInit.MANA_POTION);
 			event.accept(CustomEntityInit.UNDEAD_ARMY_BANISH);
 		}

@@ -12,6 +12,7 @@
 - [武器生成・カスタマイズコマンド](https://github.com/hrmcngs/The-four-primitives-and-Weapons/wiki/Weapon-Commands)
 - [レアリティ・ツールチップ・giveコマンド](https://github.com/hrmcngs/The-four-primitives-and-Weapons/wiki/Rarity-System)
 - [その他の機能・仕様](https://github.com/hrmcngs/The-four-primitives-and-Weapons/wiki)
+- [武器図鑑・個人メモ](docs/weapon-field-journal.md)
 
 ## 開発
 
