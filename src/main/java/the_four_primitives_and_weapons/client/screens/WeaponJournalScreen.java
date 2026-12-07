@@ -186,13 +186,20 @@ public final class WeaponJournalScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         for (var cell : cells) {
             Button b = cell.button(); var row = cell.row();
-            int center = b.getX() + b.getWidth() / 2;
+            float centerX = b.getX() + b.getWidth() / 2.0f;
+            float centerY = b.getY() + b.getHeight() / 2.0f;
             if (row.discovered()) {
-                g.pose().pushPose(); g.pose().translate(center - 14, b.getY() + 3, 0); g.pose().scale(1.75f, 1.75f, 1);
+                g.pose().pushPose(); g.pose().translate(centerX - 14, centerY - 14, 0); g.pose().scale(1.75f, 1.75f, 1);
                 g.renderItem(stack(row), 0, 0); g.pose().popPose();
-            } else g.drawCenteredString(font, "?", center, b.getY() + 12, MUTED);
+            } else g.drawCenteredString(font, "?", (int) centerX, (int) (centerY - font.lineHeight / 2.0f), MUTED);
             String name = row.discovered() ? stack(row).getHoverName().getString() : tr("filter.unknown");
-            g.drawCenteredString(font, font.plainSubstrByWidth(name, b.getWidth() - 4), center, b.getY() + b.getHeight() - 11, INK);
+            float nameScale = 0.65f;
+            String label = font.plainSubstrByWidth(name, (int) ((b.getWidth() - 8) / nameScale));
+            g.pose().pushPose();
+            g.pose().translate(centerX, b.getY() + b.getHeight() - 4 - font.lineHeight * nameScale, 0);
+            g.pose().scale(nameScale, nameScale, 1);
+            g.drawString(font, label, -font.width(label) / 2, 0, INK, false);
+            g.pose().popPose();
         }
         if (entryView && selected != null && selected.discovered() && mouseX >= bx + 30 && mouseX < bx + half - 30
                 && mouseY >= by + 40 && mouseY < by + 125) g.renderTooltip(font, stack(selected), mouseX, mouseY);

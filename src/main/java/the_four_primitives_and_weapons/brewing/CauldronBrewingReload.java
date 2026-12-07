@@ -23,7 +23,7 @@ public final class CauldronBrewingReload extends SimplePreparableReloadListener<
             try (var input = resource.open()) {
                 byte[] bytes = input.readNBytes(CauldronBrewingScript.MAX_BYTES + 1);
                 if (bytes.length > CauldronBrewingScript.MAX_BYTES) throw new IllegalArgumentException("Brewing resource exceeds 16 KiB");
-                var script = CauldronBrewingScript.compile(new String(bytes, StandardCharsets.UTF_8));
+                var script = CauldronBrewingScript.compile(new String(bytes, StandardCharsets.UTF_8), new CauldronBrewingRecipes());
                 for (var recipe : script.recipes()) {
                     if (!BuiltInRegistries.POTION.containsKey(new ResourceLocation(recipe.potion()))
                             || !BuiltInRegistries.POTION.containsKey(new ResourceLocation(recipe.result()))

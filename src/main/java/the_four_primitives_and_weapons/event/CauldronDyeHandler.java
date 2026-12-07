@@ -254,6 +254,7 @@ public class CauldronDyeHandler {
 	}
 
 	private static void syncRemove(ServerLevel sl, BlockPos pos) {
+		the_four_primitives_and_weapons.brewing.CauldronIngredientSync.update(sl, pos);
 		TheFourPrimitivesAndWeaponsMod.PACKET_HANDLER.send(
 				PacketDistributor.TRACKING_CHUNK.with(() -> sl.getChunkAt(pos)),
 				new CauldronColorMessage(false, new long[]{pos.asLong()}, new int[]{CauldronColorMessage.REMOVE}));

@@ -27,33 +27,64 @@ import the_four_primitives_and_weapons.world.*;
 /** World adapter for the compiled Lisp rules. Only recognized reactions consume ingredients. */
 @Mod.EventBusSubscriber(modid = "the_four_primitives_and_weapons")
 public final class CauldronBrewing {
+    private static CauldronBrewingScript warnedScript;
     public static boolean heated(ServerLevel level, BlockPos pos) {
         return heatLevel(level, pos) > 0;
     }
     public static int heatLevel(ServerLevel level, BlockPos pos) {
-        if (level.getBlockEntity(pos.below()) instanceof AlchemicalBurnerBlockEntity burner && burner.charges() > 0) return 2;
+        return heatLevel(CauldronBrewingReload.current(), level, pos);
+    }
+    private static int heatLevel(CauldronBrewingScript script, ServerLevel level, BlockPos pos) {
         var below = level.getBlockState(pos.below());
-        return (below.is(BlockTags.FIRE) || below.is(Blocks.MAGMA_BLOCK)
-                || below.getFluidState().is(FluidTags.LAVA)
-                || (below.is(BlockTags.CAMPFIRES) && below.hasProperty(CampfireBlock.LIT) && below.getValue(CampfireBlock.LIT))) ? 1 : 0;
+        var facts = new CauldronBrewingScript.HeatContext(
+                level.getBlockEntity(pos.below()) instanceof AlchemicalBurnerBlockEntity burner && burner.burning(),
+                below.is(BlockTags.FIRE), below.is(Blocks.MAGMA_BLOCK), below.getFluidState().is(FluidTags.LAVA),
+                below.is(BlockTags.CAMPFIRES) && below.hasProperty(CampfireBlock.LIT) && below.getValue(CampfireBlock.LIT));
+        try { return script.heatLevel(facts); }
+        catch (IllegalArgumentException error) { warn(script,error); return 0; }
+    }
+    private static void warn(CauldronBrewingScript script, IllegalArgumentException error) {
+        if (warnedScript != script) {
+            warnedScript = script;
+            com.mojang.logging.LogUtils.getLogger().warn("Brewing Lisp failed; batch left untouched", error);
+        }
     }
     private static CauldronBrewingScript.Recipe result(ServerLevel level, BlockPos pos, ItemStack ingredient) {
+        return result(CauldronBrewingReload.current(), level, pos, ingredient);
+    }
+    private static CauldronBrewingScript.Recipe result(CauldronBrewingScript script, ServerLevel level, BlockPos pos, ItemStack ingredient) {
         if (ingredient.isEmpty() || !level.getBlockState(pos).is(Blocks.WATER_CAULDRON)
                 || CauldronBloodData.get(level).has(pos)) return null;
         var potion = CauldronPotionData.get(level).getPotion(pos);
-        if (potion.isEmpty()) return null;
-        return CauldronBrewingReload.current().recipe(BuiltInRegistries.POTION.getKey(PotionUtils.getPotion(potion)).toString(),
+        if (potion.isEmpty()) potion = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
+        return script.recipe(BuiltInRegistries.POTION.getKey(PotionUtils.getPotion(potion)).toString(),
                 ForgeRegistries.ITEMS.getKey(ingredient.getItem()).toString());
     }
     public static boolean recognizes(ServerLevel level, BlockPos pos, ItemStack ingredient) { return result(level, pos, ingredient) != null; }
     public static boolean brew(ServerLevel level, BlockPos pos, ItemStack ingredient, boolean consume) {
-        var recipe = result(level, pos, ingredient);
-        if (recipe == null || heatLevel(level, pos) < recipe.heat()) return false;
-        if (level.getBlockEntity(pos.below()) instanceof AlchemicalBurnerBlockEntity burner && !burner.spend()) return false;
+        var script = CauldronBrewingReload.current();
+        var recipe = result(script, level, pos, ingredient);
+        if (recipe == null) return false;
+        int heat = heatLevel(script, level, pos);
+        if (heat < recipe.heat()) return false;
+        var burner = level.getBlockEntity(pos.below()) instanceof AlchemicalBurnerBlockEntity b ? b : null;
+        CauldronBrewingScript.Decision decision;
+        try {
+            decision = script.decide(new CauldronBrewingScript.Context(heat,
+                    level.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL), burner == null ? 0 : burner.charges(), recipe.heat()));
+        } catch (IllegalArgumentException error) {
+            warn(script,error);
+            return false;
+        }
+        if (!decision.allowed()) return false;
+        if (burner != null) { if (!burner.spend(decision.fuelCost())) return false; }
+        else if (decision.fuelCost() != 0) return false;
         var data = CauldronPotionData.get(level);
         var potion = data.getPotion(pos);
+        if (potion.isEmpty()) potion = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
         PotionUtils.setPotion(potion, BuiltInRegistries.POTION.get(new ResourceLocation(recipe.result())));
         data.setPotion(pos, potion);
+        data.setIngredient(pos, ingredient);
         int color = PotionUtils.getColor(potion);
         CauldronColorData.get(level).setColor(pos, color);
         CauldronPotionHandler.syncColor(level, pos, color);
@@ -83,13 +114,13 @@ public final class CauldronBrewing {
     public static void interact(PlayerInteractEvent.RightClickBlock event) {
         if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getLevel() instanceof ServerLevel level)) return;
         var pos = event.getPos();
-        if (!level.getBlockState(pos).is(Blocks.WATER_CAULDRON) || !CauldronPotionData.get(level).has(pos)) return;
+        if (!level.getBlockState(pos).is(Blocks.WATER_CAULDRON)) return;
         var player = event.getEntity();
         var held = event.getItemStack();
         if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, event.getFace(), held)) return;
         // Vanilla buckets and water bottles must not replace an active brew with ordinary water.
-        if (held.is(Items.BUCKET) || (held.is(Items.POTION) && PotionUtils.getPotion(held) == Potions.WATER
-                && PotionUtils.getMobEffects(held).isEmpty())) {
+        if (CauldronPotionData.get(level).has(pos) && (held.is(Items.BUCKET) || (held.is(Items.POTION) && PotionUtils.getPotion(held) == Potions.WATER
+                && PotionUtils.getMobEffects(held).isEmpty()))) {
             event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS);
             player.displayClientMessage(Component.translatable("brewing.maw.use_bottle"), true);
             return;
@@ -103,6 +134,7 @@ public final class CauldronBrewing {
         }
         if (brew(level, pos, held, !player.getAbilities().instabuild))
             player.displayClientMessage(Component.translatable("brewing.maw.finished", CauldronPotionData.get(level).getPotion(pos).getHoverName()), true);
+        else player.displayClientMessage(Component.translatable("brewing.maw.conditions"), true);
     }
     @SubscribeEvent(priority = EventPriority.LOWEST) public static void broken(BlockEvent.BreakEvent event) {
         if (event.getLevel() instanceof ServerLevel level) clear(level, event.getPos());

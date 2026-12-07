@@ -1,22 +1,19 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    "B B",
-    "IRI",
-    "NNN"
+    " S ",
+    "SRS",
+    "LLL"
   ],
   "key": {
-    "B": {
-      "item": "minecraft:iron_bars"
-    },
-    "I": {
-      "item": "minecraft:iron_ingot"
+    "S": {
+      "item": "minecraft:stick"
     },
     "R": {
       "item": "minecraft:blaze_rod"
     },
-    "N": {
-      "item": "minecraft:nether_brick"
+    "L": {
+      "tag": "minecraft:logs"
     }
   },
   "result": {

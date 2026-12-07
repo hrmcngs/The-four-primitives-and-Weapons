@@ -56,10 +56,15 @@ public final class CauldronBrewingSync {
     @SubscribeEvent public static void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) toPlayer(player);
     }
+    @SubscribeEvent public static void watch(net.minecraftforge.event.level.ChunkWatchEvent.Watch event) {
+        CauldronIngredientSync.watch(event);
+    }
     @Mod.EventBusSubscriber(modid = "the_four_primitives_and_weapons", bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Registration {
         @SubscribeEvent public static void register(FMLCommonSetupEvent event) {
             TheFourPrimitivesAndWeaponsMod.addNetworkMessage(Snapshot.class, Snapshot::write, Snapshot::read, Snapshot::handle);
+            TheFourPrimitivesAndWeaponsMod.addNetworkMessage(CauldronIngredientSync.Snapshot.class,
+                    CauldronIngredientSync.Snapshot::write, CauldronIngredientSync.Snapshot::read, CauldronIngredientSync.Snapshot::handle);
         }
     }
 }

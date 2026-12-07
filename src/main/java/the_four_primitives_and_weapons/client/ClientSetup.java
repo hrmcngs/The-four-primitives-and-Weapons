@@ -26,6 +26,7 @@ public class ClientSetup {
         MawDisplayContexts.init();
 
         event.enqueueWork(() -> {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(CauldronIngredientRenderer.class);
             // Register item properties for all items
             for (RegistryObject<Item> itemObj : TheFourPrimitivesAndWeaponsModItems.REGISTRY.getEntries()) {
                 ItemPropertyInit.registerItemProperties(itemObj.get());

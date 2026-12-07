@@ -29,10 +29,11 @@ import the_four_primitives_and_weapons.init.TheFourPrimitivesAndWeaponsModBlocks
 public final class CauldronBrewingSmoke {
     private static final class Brewer extends FakePlayer {
         final List<String> messages = new ArrayList<>();
+        int packets;
         Brewer(ServerLevel level) {
             super(level, new GameProfile(UUID.randomUUID(), "BrewingSmoke"));
             connection = new ServerGamePacketListenerImpl(level.getServer(), new Connection(PacketFlow.SERVERBOUND) {
-                @Override public void send(Packet<?> packet) {}
+                @Override public void send(Packet<?> packet) { packets++; }
             }, this);
         }
         @Override public void displayClientMessage(Component message, boolean overlay) { messages.add(message.getString()); }
@@ -59,6 +60,65 @@ public final class CauldronBrewingSmoke {
         player.setPos(Vec3.atCenterOf(pos));
         var data = CauldronPotionData.get(world);
         check("minecraft:swiftness".equals(CauldronBrewingReload.current().result("minecraft:awkward", "minecraft:sugar")), "Bundled Lisp must load");
+        // Compare every normal-potion reaction against Minecraft's own brewing implementation.
+        var script = CauldronBrewingReload.current();
+        int vanillaReactions = 0;
+        for (var input : net.minecraft.core.registries.BuiltInRegistries.POTION) {
+            if (input == Potions.EMPTY) continue;
+            for (var ingredient : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+                var output = net.minecraft.world.item.alchemy.PotionBrewing.mix(new ItemStack(ingredient), potion(input));
+                var result = PotionUtils.getPotion(output);
+                var inputId = net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(input).toString();
+                var ingredientId = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(ingredient).toString();
+                var scripted = script.result(inputId, ingredientId);
+                if (result != input && output.is(Items.POTION)) {
+                    vanillaReactions++;
+                    check(net.minecraft.core.registries.BuiltInRegistries.POTION.getKey(result).toString().equals(scripted),
+                            "Missing vanilla reaction: " + inputId + " + " + ingredientId);
+                } else check(scripted == null, "Unexpected non-vanilla reaction: " + inputId + " + " + ingredientId);
+            }
+        }
+        check(vanillaReactions == script.recipes().size(), "Every generated recipe must match vanilla");
+        net.minecraftforge.common.brewing.BrewingRecipeRegistry.addRecipe(new net.minecraftforge.common.brewing.IBrewingRecipe() {
+            @Override public boolean isInput(ItemStack stack) {
+                return stack.is(Items.POTION) && PotionUtils.getPotion(stack) == Potions.AWKWARD;
+            }
+            @Override public boolean isIngredient(ItemStack stack) { return stack.is(Items.APPLE) || stack.is(Items.POTATO); }
+            @Override public ItemStack getOutput(ItemStack input, ItemStack ingredient) {
+                if (!isInput(input) || !isIngredient(ingredient)) return ItemStack.EMPTY;
+                var output = potion(Potions.LUCK);
+                if (ingredient.is(Items.POTATO)) output.setHoverName(Component.literal("Custom NBT output"));
+                return output;
+            }
+        });
+        String brewingProgram;
+        try (var stream = server.getResourceManager().getResourceOrThrow(new net.minecraft.resources.ResourceLocation(
+                "the_four_primitives_and_weapons", "brewing/cauldron.lisp")).open()) {
+            brewingProgram = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var importedScript = the_four_primitives_and_weapons.brewing.CauldronBrewingScript.compile(
+                brewingProgram,
+                new the_four_primitives_and_weapons.brewing.CauldronBrewingRecipes());
+        check("minecraft:luck".equals(importedScript.result("minecraft:awkward", "minecraft:apple")),
+                "Forge-added brewing reactions must be imported without a Lisp recipe entry");
+        check(importedScript.result("minecraft:awkward", "minecraft:potato") == null,
+                "Custom output NBT must not be silently lost during import");
+        check(importedScript.result("minecraft:water", "minecraft:gunpowder") == null,
+                "Splash conversion must not become an ordinary drinkable potion recipe");
+        empty(world, pos);
+        world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
+        world.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 1));
+        var wart = new ItemStack(Items.NETHER_WART, 2);
+        interact(player, pos, wart);
+        check(wart.getCount() == 1 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD,
+                "One level of ordinary water must brew awkward potion");
+        interact(player, pos, new ItemStack(Items.SUGAR));
+        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.SWIFTNESS
+                && world.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL) == 1,
+                "Single-bottle batch must brew without requiring a full cauldron");
+        interact(player, pos, new ItemStack(Items.GLASS_BOTTLE));
+        check(PotionUtils.getPotion(player.getMainHandItem()) == Potions.SWIFTNESS && world.getBlockState(pos).is(Blocks.CAULDRON),
+                "Single-bottle batch must yield exactly one potion");
         empty(world, pos);
         world.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         var original = potion(Potions.LONG_STRENGTH);
@@ -92,6 +152,7 @@ public final class CauldronBrewingSmoke {
         world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true));
         interact(player, pos, sugar);
         check(sugar.getCount() == 2 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.SWIFTNESS, "Lit campfire and sugar must brew swiftness");
+        check(data.getIngredient(pos).is(Items.SUGAR) && data.getIngredient(pos).getCount() == 1, "Brewed ingredient must be recorded for display");
         check(world.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL) == 3, "A reaction must preserve liquid volume");
         var unrelated = new ItemStack(Items.DIRT, 4);
         interact(player, pos, unrelated);
@@ -103,12 +164,18 @@ public final class CauldronBrewingSmoke {
             check(ItemStack.isSameItemSameTags(player.getMainHandItem(), potion(Potions.STRONG_SWIFTNESS)), "Every output must be the real vanilla potion");
         }
         check(!data.has(pos) && CauldronColorData.get(world).getColor(pos) == null, "Empty batch must clear persistent color and contents");
+        check(data.getIngredient(pos).isEmpty(), "Empty batch must clear its displayed ingredient");
 
         interact(player, pos, potion(Potions.AWKWARD));
         var drop = new ItemEntity(world, pos.getX() + .5, pos.getY() + .6, pos.getZ() + .5, new ItemStack(Items.BLAZE_POWDER, 2));
         world.addFreshEntity(drop);
         CauldronBrewing.tryDroppedIngredients(world, pos);
         check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRENGTH && drop.getItem().getCount() == 1, "Dropped ingredients must brew and consume exactly one");
+        check(data.getIngredient(pos).is(Items.BLAZE_POWDER), "Dropped ingredient must appear in the cauldron display");
+        check(CauldronPotionData.load(data.save(new CompoundTag())).getIngredient(pos).is(Items.BLAZE_POWDER), "Displayed ingredient must survive save/load");
+        int previousPackets = player.packets;
+        MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.ChunkWatchEvent.Watch(player, world.getChunkAt(pos), world));
+        check(player.packets == previousPackets + 1, "Watching a chunk must synchronize its ingredient displays");
         drop.discard();
         world.setBlockAndUpdate(pos.below(2), Blocks.SOUL_SOIL.defaultBlockState());
         for (var block : List.of(Blocks.FIRE, Blocks.SOUL_FIRE, Blocks.MAGMA_BLOCK, Blocks.LAVA)) {
@@ -141,8 +208,8 @@ public final class CauldronBrewingSmoke {
 
         empty(world, pos);
         interact(player, pos, potion(Potions.AWKWARD));
-        world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
-        var rodIngredient = new ItemStack(Items.BLAZE_ROD, 2);
+        world.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        var rodIngredient = new ItemStack(Items.BLAZE_POWDER, 2);
         interact(player, pos, rodIngredient);
         check(rodIngredient.getCount() == 2 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD,
                 "A normal campfire must not satisfy a high-heat recipe");
@@ -150,13 +217,38 @@ public final class CauldronBrewingSmoke {
         world.setBlockAndUpdate(burnerPos, TheFourPrimitivesAndWeaponsModBlocks.ALCHEMICAL_BURNER.get().defaultBlockState());
         var burner = (AlchemicalBurnerBlockEntity) world.getBlockEntity(burnerPos);
         check(!CauldronBrewing.heated(world, pos), "Empty burner must provide no heat");
+        var lighter = new ItemStack(Items.FLINT_AND_STEEL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, lighter);
+        var burnerHit = new BlockHitResult(Vec3.atCenterOf(burnerPos), Direction.UP, burnerPos, false);
+        world.getBlockState(burnerPos).use(world, player, InteractionHand.MAIN_HAND, burnerHit);
+        check(!burner.burning() && lighter.getDamageValue() == 0, "An empty burner must not ignite or damage flint and steel");
         var fuel = new ItemStack(Items.BLAZE_POWDER, 2);
         check(burner.fuel(fuel, true) && fuel.getCount() == 1 && burner.charges() == 128, "Powder must add 128 charges and consume one");
+        check(!CauldronBrewing.heated(world, pos), "Fuel alone must not ignite the burner");
+        world.getBlockState(burnerPos).use(world, player, InteractionHand.MAIN_HAND, burnerHit);
+        check(lighter.getDamageValue() == 1 && burner.burning(), "Flint and steel must ignite and use one durability");
+        var exposed = net.minecraft.world.entity.EntityType.COW.create(world);
+        float health = exposed.getHealth();
+        world.getBlockState(burnerPos).entityInside(world, burnerPos, exposed);
+        check(exposed.getHealth() == health - 2, "Contact with the lit burner must deal two fire damage");
+        var resistant = net.minecraft.world.entity.EntityType.COW.create(world);
+        resistant.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 200));
+        world.getBlockState(burnerPos).entityInside(world, burnerPos, resistant);
+        check(resistant.getHealth() == resistant.getMaxHealth(), "Fire resistance must prevent contact damage");
+        var protectedMob = net.minecraft.world.entity.EntityType.COW.create(world);
+        var boots = new ItemStack(Items.DIAMOND_BOOTS);
+        boots.enchant(net.minecraft.world.item.enchantment.Enchantments.FROST_WALKER, 1);
+        protectedMob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, boots);
+        world.getBlockState(burnerPos).entityInside(world, burnerPos, protectedMob);
+        check(protectedMob.getHealth() == protectedMob.getMaxHealth(), "Frost Walker must protect as it does on vanilla campfires");
+        long firstDeadline = burner.saveWithoutMetadata().getLong("FireUntil");
+        world.getBlockState(burnerPos).use(world, player, InteractionHand.MAIN_HAND, burnerHit);
+        check(lighter.getDamageValue() == 1 && firstDeadline == burner.saveWithoutMetadata().getLong("FireUntil"), "Already-lit clicks must not reset the timer or damage the tool");
         check(CauldronBrewing.heatLevel(world, pos) == 2 && world.getBlockState(burnerPos).getValue(AlchemicalBurnerBlock.LIT), "Fueled burner provides high heat and light state");
         CauldronBrewing.tryDroppedIngredients(world, pos);
         check(burner.charges() == 128, "Idle burner must not burn fuel");
         interact(player, pos, rodIngredient);
-        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRONG_STRENGTH && burner.charges() == 127 && rodIngredient.getCount() == 1,
+        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRENGTH && burner.charges() == 127 && rodIngredient.getCount() == 1,
                 "High-heat reaction must consume exactly one charge and ingredient");
         check(!CauldronBrewing.brew(world, pos, new ItemStack(Items.DIRT), true) && burner.charges() == 127, "Failed reaction must not spend fuel");
         var savedBurner = new AlchemicalBurnerBlockEntity(burnerPos, world.getBlockState(burnerPos));
@@ -171,14 +263,42 @@ public final class CauldronBrewingSmoke {
                 new BlockHitResult(Vec3.atCenterOf(burnerPos.below()), Direction.UP, burnerPos.below(), false));
         check(((BlockItem) drops.get(0).getItem()).place(placement).consumesAction(), "Dropped burner must be placeable");
         burner = (AlchemicalBurnerBlockEntity) world.getBlockEntity(burnerPos);
-        check(burner.charges() == 127 && CauldronBrewing.heatLevel(world, pos) == 2, "Replacing burner must restore charges and lit state");
+        check(burner.charges() == 127 && CauldronBrewing.heatLevel(world, pos) == 0, "Replacing burner must preserve fuel but require fresh ignition");
         var almostEmpty = new CompoundTag(); almostEmpty.putInt("Charges", 1); burner.load(almostEmpty);
+        check(burner.ignite(), "Replaced burner can be relit");
         empty(world, pos); interact(player, pos, potion(Potions.AWKWARD));
-        interact(player, pos, new ItemStack(Items.GOLDEN_APPLE));
-        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRONG_REGENERATION && burner.charges() == 0
+        interact(player, pos, new ItemStack(Items.GHAST_TEAR));
+        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.REGENERATION && burner.charges() == 0
                 && !world.getBlockState(burnerPos).getValue(AlchemicalBurnerBlock.LIT), "Last charge must complete reaction and extinguish burner");
         var overfilled = new CompoundTag(); overfilled.putInt("Charges", Integer.MAX_VALUE); burner.load(overfilled);
         check(burner.charges() == AlchemicalBurnerBlockEntity.MAX_CHARGES && !burner.fuel(fuel, true) && fuel.getCount() == 1, "Fuel cap must prevent waste and clamp invalid saved values");
+        check(!burner.burning() && burner.ignite(), "Fuel load alone stays unlit");
+        long expiration = world.getGameTime() + AlchemicalBurnerBlockEntity.FIRE_TICKS;
+        server.getWorldData().overworldData().setGameTime(expiration);
+        world.getBlockState(burnerPos).getBlock().tick(world.getBlockState(burnerPos), world, burnerPos, world.random);
+        check(!burner.burning() && !world.getBlockState(burnerPos).getValue(AlchemicalBurnerBlock.LIT)
+                && burner.charges() == AlchemicalBurnerBlockEntity.MAX_CHARGES, "Timed extinction must disable heat without consuming remaining fuel");
+        var safeMob = net.minecraft.world.entity.EntityType.COW.create(world);
+        world.getBlockState(burnerPos).entityInside(world, burnerPos, safeMob);
+        check(safeMob.getHealth() == safeMob.getMaxHealth(), "Extinguished burner must not damage entities");
+        check(burner.ignite() && burner.burning(), "Expired fire must be relightable");
+        empty(world, pos);
+        for(int i=0;i<3;i++) interact(player,pos,potion(Potions.AWKWARD));
+        int beforeBatch = burner.charges();
+        interact(player,pos,new ItemStack(Items.BLAZE_POWDER));
+        check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRENGTH && burner.charges() == beforeBatch-2,
+                "Lisp must calculate two fuel units for a live three-bottle batch");
+        empty(world,pos);
+        for(int i=0;i<3;i++) interact(player,pos,potion(Potions.AWKWARD));
+        var limitedFuel = new CompoundTag(); limitedFuel.putInt("Charges",1); burner.load(limitedFuel); burner.ignite();
+        var apple = new ItemStack(Items.GHAST_TEAR);
+        interact(player,pos,apple);
+        check(apple.getCount()==1 && burner.charges()==1 && PotionUtils.getPotion(data.getPotion(pos))==Potions.AWKWARD
+                && data.getIngredient(pos).isEmpty(), "Rejected Lisp policy must not consume fuel, ingredients or change liquid/display");
+        interact(player,pos,new ItemStack(Items.GLASS_BOTTLE));
+        interact(player,pos,apple);
+        check(apple.isEmpty() && burner.charges()==0 && PotionUtils.getPotion(data.getPotion(pos))==Potions.REGENERATION,
+                "The same rule must accept the same ingredient after reducing the live liquid volume");
 
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -190,6 +310,22 @@ public final class CauldronBrewingSmoke {
             try { CauldronBrewingSync.Snapshot.read(buf); } catch (IllegalArgumentException expected) { rejected = true; }
             check(rejected, "Oversized JEI recipe snapshots must be rejected");
             CauldronBrewingSync.toPlayer(player);
+            buf.clear();
+            var chunk = new net.minecraft.world.level.ChunkPos(pos);
+            var display = new CauldronIngredientSync.Snapshot(world.dimension().location(), chunk.x, chunk.z, true,
+                    List.of(new CauldronIngredientSync.Entry(pos.asLong(), new net.minecraft.resources.ResourceLocation("minecraft:blaze_powder"))));
+            CauldronIngredientSync.Snapshot.write(display, buf);
+            check(display.equals(CauldronIngredientSync.Snapshot.read(buf)), "Visual ingredient snapshots must preserve item, chunk and dimension");
+            boolean outsideRejected = false;
+            try { new CauldronIngredientSync.Snapshot(world.dimension().location(), chunk.x + 1, chunk.z, false, display.entries()); }
+            catch (IllegalArgumentException expected) { outsideRejected = true; }
+            check(outsideRejected, "Ingredient snapshot must reject positions outside its chunk");
+            buf.clear();
+            buf.writeUtf(world.dimension().location().toString(), 256); buf.writeInt(chunk.x); buf.writeInt(chunk.z);
+            buf.writeBoolean(false); buf.writeVarInt(65);
+            boolean displayLimit = false;
+            try { CauldronIngredientSync.Snapshot.read(buf); } catch (IllegalArgumentException expected) { displayLimit = true; }
+            check(displayLimit, "Ingredient snapshot size must be bounded before allocation");
         } finally { buf.release(); }
         return "PASS loaded Lisp recipes\nPASS unchanged vanilla potion and custom NBT roundtrip\nPASS capacity, heat, consumption and vanilla outputs\nPASS dropped ingredients and heat sources\nPASS cleanup, vanilla water and blood isolation\nPASS legacy save migration and mixed effects\nPASS burner fueling, high heat, fuel accounting and exhaustion\nPASS burner loot and actual re-placement with preserved fuel\nPASS bounded JEI recipe synchronization\nPASS\n";
     }
