@@ -34,6 +34,43 @@ if (gradle.startParameter.offline) {
         url = mirror.toURI()
         metadataSources { mavenPom(); gradleMetadata(); artifact() }
     }
+    // MCPRepo may attempt HTTP to refresh its manifest even with --offline.
+    // Reuse its already generated client POM and the matching saved vanilla artifacts.
+    def savedVersion = (project.findProperty('MC_VERSION') ?: '1.20.1').toString()
+    def forgeCache = new File(gradle.gradleUserHomeDir, 'caches/forge_gradle')
+    def savedPom = new File(forgeCache, "mcp_repo/net/minecraft/client/${savedVersion}/client-${savedVersion}.pom")
+    def savedClient = new File(forgeCache, "minecraft_repo/versions/${savedVersion}")
+    def savedMetadata = new File(savedClient, 'version.json')
+    if (savedPom.isFile() && new File(savedClient, 'client-extra.jar').isFile() && savedMetadata.isFile()
+            && new groovy.json.JsonSlurper().parse(savedMetadata).id == savedVersion) {
+        def destination = new File(mirror, "net/minecraft/client/${savedVersion}")
+        destination.mkdirs()
+        java.nio.file.Files.copy(savedPom.toPath(), new File(destination, "client-${savedVersion}.pom").toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        ['client', 'client-extra'].each { classifier ->
+            def original = new File(savedClient, "${classifier}.jar")
+            if (original.isFile()) {
+                def suffix = classifier == 'client' ? '' : '-extra'
+                def target = new File(destination, "client-${savedVersion}${suffix}.jar").toPath()
+                if (!java.nio.file.Files.exists(target)) {
+                    java.nio.file.Files.deleteIfExists(target)
+                    try { java.nio.file.Files.createSymbolicLink(target, original.toPath()) }
+                    catch (UnsupportedOperationException | java.io.IOException ignored) {
+                        java.nio.file.Files.copy(original.toPath(), target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+        }
+        repositories.exclusiveContent {
+            forRepository {
+                project.repositories.maven {
+                    name = 'offlineSavedMinecraftClient'
+                    url = mirror.toURI()
+                    metadataSources { mavenPom(); artifact() }
+                }
+            }
+            filter { includeModule('net.minecraft', 'client') }
+        }
+    }
     logger.lifecycle('Offline: saved dependency JARs and metadata available locally (no downloads).')
     // ForgeGradle's metadata task performs HTTP even with --offline.
     // Use its existing version JSON, but fail clearly instead of skipping a

@@ -31,7 +31,7 @@ import the_four_primitives_and_weapons.brewing.AlchemicalBurnerBlock;
 
 public final class CauldronBrewingCategory implements IRecipeCategory<Recipe> {
     public static final RecipeType<Recipe> TYPE = RecipeType.create("the_four_primitives_and_weapons", "cauldron_brewing", Recipe.class);
-    private static final int WIDTH = 180, HEIGHT = 156;
+    private static final int WIDTH = 180, HEIGHT = 176;
     private static final int INPUT_X = 14, POTION_Y = 52, INGREDIENT_Y = 78;
     private static final int OUTPUT_X = 148, OUTPUT_Y = 66, HEATER_Y = 102;
     private static final ResourceLocation WATER = new ResourceLocation("minecraft", "block/water_still");
@@ -48,6 +48,7 @@ public final class CauldronBrewingCategory implements IRecipeCategory<Recipe> {
     @Override public void setRecipe(IRecipeLayoutBuilder builder, Recipe recipe, IFocusGroup focus) {
         builder.addSlot(RecipeIngredientRole.INPUT, INPUT_X, POTION_Y).addItemStack(potion(recipe.potion()));
         builder.addSlot(RecipeIngredientRole.INPUT, INPUT_X, INGREDIENT_Y).addItemStack(new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation(recipe.ingredient()))));
+        builder.addSlot(RecipeIngredientRole.CATALYST, INPUT_X + 24, HEATER_Y).addItemStack(new ItemStack(TheFourPrimitivesAndWeaponsModItems.CAULDRON_STIRRER.get()));
         builder.addSlot(RecipeIngredientRole.OUTPUT, OUTPUT_X, OUTPUT_Y).addItemStack(potion(recipe.result()));
         builder.addSlot(RecipeIngredientRole.CATALYST, INPUT_X, HEATER_Y).addItemStack(new ItemStack(recipe.heat() == 2
                 ? TheFourPrimitivesAndWeaponsModItems.ALCHEMICAL_BURNER.get() : Items.CAMPFIRE));
@@ -60,6 +61,7 @@ public final class CauldronBrewingCategory implements IRecipeCategory<Recipe> {
         slotBackground(g, INPUT_X, INGREDIENT_Y);
         slotBackground(g, OUTPUT_X, OUTPUT_Y);
         slotBackground(g, INPUT_X, HEATER_Y);
+        slotBackground(g, INPUT_X + 24, HEATER_Y);
         g.drawString(font, "+", INPUT_X + 5, POTION_Y + 17, 0xFF666666, false);
         g.drawString(font, "→", 42, 70, 0xFF555555, false);
         g.drawString(font, "→", 124, 70, 0xFF555555, false);
@@ -91,12 +93,15 @@ public final class CauldronBrewingCategory implements IRecipeCategory<Recipe> {
             pose.translate(0, 1, 0);
             mc.getBlockRenderer().renderSingleBlock(Blocks.CAULDRON.defaultBlockState(), pose, g.bufferSource(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             // Explicit tint avoids sampling or changing the color cache of a real world's cauldron.
-            renderLiquid(g, PotionUtils.getColor(potion(recipe.result())));
+            float time = mc.level == null ? 0 : (mc.level.getGameTime() % 24000) + mc.getFrameTime();
+            float cycle = time % 160;
+            renderLiquid(g, PotionUtils.getColor(potion(cycle < 120 ? recipe.potion() : recipe.result())));
             g.flush();
             var ingredient = new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation(recipe.ingredient())));
-            float time = mc.level == null ? 0 : (mc.level.getGameTime() % 24000) + mc.getFrameTime();
             the_four_primitives_and_weapons.client.CauldronIngredientRenderer.renderItem(pose, g.bufferSource(), ingredient,
                     mc.level, LightTexture.FULL_BRIGHT, .92, time);
+            the_four_primitives_and_weapons.client.CauldronIngredientRenderer.renderStirrer(pose, g.bufferSource(), mc.level,
+                    LightTexture.FULL_BRIGHT, .875, cycle < 75 ? cycle * 15 : 0);
             g.flush();
         } finally {
             pose.popPose();

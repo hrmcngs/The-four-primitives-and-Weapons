@@ -3,6 +3,8 @@
 # No existing worlds, player accounts or running game processes are used.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+smoke_gradle=(./gradlew)
+if [[ -n "${MAW_TEST_GRADLE_INIT:-}" ]]; then smoke_gradle+=(-I "$MAW_TEST_GRADLE_INIT"); fi
 journal_smoke_dir=$(mktemp -d)
 trap 'rm -rf "$journal_smoke_dir"' EXIT
 mkdir -p "$journal_smoke_dir/server"
@@ -25,7 +27,7 @@ allprojects {
     }
 }
 GRADLE
-./gradlew -Dmaw.journalSmokeDir="$journal_smoke_dir" -I "$journal_smoke_dir/test.gradle" compileWeaponJournalSmoke --offline --console=plain
+"${smoke_gradle[@]}" -Dmaw.journalSmokeDir="$journal_smoke_dir" -I "$journal_smoke_dir/test.gradle" compileWeaponJournalSmoke --offline --console=plain
 printf 'Premain-Class: WeaponJournalSmokeAgent\n' > "$journal_smoke_dir/MANIFEST.MF"
 jar cfm "$journal_smoke_dir/smoke.jar" "$journal_smoke_dir/MANIFEST.MF" -C "$journal_smoke_dir/classes" .
 printf 'eula=true\n' > "$journal_smoke_dir/server/eula.txt"
@@ -40,7 +42,7 @@ simulation-distance=2
 spawn-protection=0
 max-tick-time=0
 PROPERTIES
-if ! ./gradlew -Dmaw.journalSmokeDir="$journal_smoke_dir" -I "$journal_smoke_dir/test.gradle" \
+if ! "${smoke_gradle[@]}" -Dmaw.journalSmokeDir="$journal_smoke_dir" -I "$journal_smoke_dir/test.gradle" \
     -PdevRunDirectory="$journal_smoke_dir/server" -PsmokeTest runServer --offline -x downloadAssets --console=plain \
     > "$journal_smoke_dir/server.log" 2>&1; then
     tail -80 "$journal_smoke_dir/server.log"

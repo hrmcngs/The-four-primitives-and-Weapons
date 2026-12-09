@@ -51,6 +51,8 @@ public class CauldronDyeHandler {
 		if (!isWaterCauldron && !isEmptyCauldron) return;
 
 		ItemStack held = event.getItemStack();
+		if (level instanceof ServerLevel mixingLevel && (the_four_primitives_and_weapons.world.CauldronMixingData.get(mixingLevel).pending(pos)
+				|| (event.getHitVec().getLocation().y > pos.getY()+1 && the_four_primitives_and_weapons.world.CauldronMixingData.get(mixingLevel).rod(pos)))) return;
 
 		// 水バケツで満たし直したら「新鮮な水」 → 保存色をリセット（普通のバニラ水色に戻す）。
 		// バニラに満たさせるのでキャンセルしない。

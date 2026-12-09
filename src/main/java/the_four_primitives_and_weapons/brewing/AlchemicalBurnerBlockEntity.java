@@ -50,7 +50,7 @@ public final class AlchemicalBurnerBlockEntity extends BlockEntity {
         return spend(1);
     }
     public boolean spend(int amount) {
-        if (level == null || level.isClientSide || !burning() || amount < 0 || amount > 64 || charges < amount) return false;
+        if (level == null || level.isClientSide || !burning() || amount < 0 || amount > 512 || charges < amount) return false;
         if (amount == 0) return true;
         charges -= amount;
         if (charges == 0) fireUntil = 0;

@@ -18,9 +18,10 @@ public final class CauldronBrewingScript {
     public record Recipe(String potion, String ingredient, String result, int heat) {
         public Recipe { if (heat < 1 || heat > 2) throw new IllegalArgumentException("Heat must be 1 or 2"); }
     }
-    public record Context(int heat, int volume, int fuel, int requiredHeat) {
+    public record Context(int heat, int volume, int fuel, int requiredHeat, int stirs, int heatTicks) {
+        public Context(int heat, int volume, int fuel, int requiredHeat) { this(heat, volume, fuel, requiredHeat, 0, 0); }
         public Context {
-            if (heat<0 || heat>2 || volume<1 || volume>3 || fuel<0 || fuel>4096 || requiredHeat<1 || requiredHeat>2)
+            if (heat<0 || heat>2 || volume<1 || volume>3 || fuel<0 || fuel>4096 || requiredHeat<1 || requiredHeat>2 || stirs<0 || stirs>64 || heatTicks<0 || heatTicks>12000)
                 throw new IllegalArgumentException("Invalid brewing context");
         }
     }
@@ -30,9 +31,9 @@ public final class CauldronBrewingScript {
     private record Key(String potion, String ingredient) {}
     private final Map<Key, Recipe> recipes;
     private final FunctionalLisp program;
-    private final Object policy, heatPolicy;
-    private CauldronBrewingScript(Map<Key, Recipe> recipes, FunctionalLisp program, Object policy, Object heatPolicy) {
-        this.recipes = Collections.unmodifiableMap(new LinkedHashMap<>(recipes)); this.program = program; this.policy = policy; this.heatPolicy = heatPolicy;
+    private final Object policy, heatPolicy, processPolicy, planPolicy, mixedPolicy;
+    private CauldronBrewingScript(Map<Key, Recipe> recipes, FunctionalLisp program, Object policy, Object heatPolicy, Object processPolicy, Object planPolicy, Object mixedPolicy) {
+        this.recipes = Collections.unmodifiableMap(new LinkedHashMap<>(recipes)); this.program = program; this.policy = policy; this.heatPolicy = heatPolicy; this.processPolicy = processPolicy; this.planPolicy = planPolicy; this.mixedPolicy = mixedPolicy;
     }
     public int heatLevel(HeatContext context) {
         return heatPolicy == null ? 0 : FunctionalLisp.integer(program.invoke(heatPolicy, List.of(context)), 0, 2);
@@ -43,20 +44,43 @@ public final class CauldronBrewingScript {
     }
     public Recipe recipe(String potion, String ingredient) { return recipes.get(new Key(potion, ingredient)); }
     public Decision decide(Context context) {
-        if (policy == null) {
-            int cost = context.heat()==2 ? 1 : 0;
-            return new Decision(context.heat()>=context.requiredHeat() && context.fuel()>=cost,cost);
-        }
+        if (policy == null) return new Decision(false,0);
         Object value = program.invoke(policy,List.of(context));
         if (value == null || Boolean.FALSE.equals(value)) return new Decision(false,0);
         if (!(value instanceof Decision decision)) throw new IllegalArgumentException("on-brew must return accept, reject or nil");
         return decision;
     }
+    public boolean mixed(Context context) {
+        if(mixedPolicy==null) return false;
+        var value=program.invoke(mixedPolicy,List.of(context));
+        if(!(value instanceof Boolean flag)) throw new IllegalArgumentException("on-mixed must return a boolean");
+        return (Boolean)value;
+    }
+    public int process(Context context) {
+        return processPolicy == null ? 0 : FunctionalLisp.integer(program.invoke(processPolicy,List.of(context)),0,12000);
+    }
+    /** Lisp chooses a usable reaction chain; Java checks that no input is used twice. */
+    public List<Integer> plan(String potion, List<String> items) {
+        if(items.isEmpty() || items.size()>8 || planPolicy==null) return null;
+        Object value=program.invoke(planPolicy,List.of(potion,List.copyOf(items)));
+        if(value==null || Boolean.FALSE.equals(value)) return null;
+        if(!(value instanceof List<?> ordered) || ordered.size()>items.size()) throw new IllegalArgumentException("Invalid batch plan");
+        if(ordered.isEmpty()) return null;
+        var indices=new ArrayList<Integer>(); var used=new boolean[items.size()];
+        for(var entry:ordered) {
+            String ingredient=id(entry); int index=-1;
+            for(int i=0;i<items.size();i++) if(!used[i] && items.get(i).equals(ingredient)) { index=i; break; }
+            var row=recipe(potion,ingredient);
+            if(index<0 || row==null) throw new IllegalArgumentException("Batch plan must consume each available ingredient once");
+            used[index]=true; indices.add(index); potion=row.result();
+        }
+        return List.copyOf(indices);
+    }
     /** Exercise state branches before a datapack replaces the live program. */
     public void validatePolicy() {
         for(int flags=0;flags<32;flags++) heatLevel(new HeatContext((flags&1)!=0,(flags&2)!=0,(flags&4)!=0,(flags&8)!=0,(flags&16)!=0));
         for (int heat=0;heat<=2;heat++) for(int volume=1;volume<=3;volume++) for(int fuel:new int[]{0,1,2,4096})
-            for(int required=1;required<=2;required++) decide(new Context(heat,volume,fuel,required));
+            for(int required=1;required<=2;required++) { for(int stirs:new int[]{0,3}) for(int ticks:new int[]{0,60}) { var ctx=new Context(heat,volume,fuel,required,stirs,ticks); decide(ctx); process(ctx); mixed(ctx); } }
     }
     public static CauldronBrewingScript compile(String source) {
         return compile(source, new RecipeAccess() {
@@ -73,7 +97,7 @@ public final class CauldronBrewingScript {
         var root = form(wrapper.get(1),"cauldron-brewing");
         var program = new FunctionalLisp();
         Map<Key,Recipe> recipes = new LinkedHashMap<>();
-        Object[] policy = {null}, heatPolicy = {null}; boolean[] loading = {true};
+        Object[] policy = {null}, heatPolicy = {null}, processPolicy = {null}, planPolicy = {null}, mixedPolicy = {null}; boolean[] loading = {true};
         java.util.function.Consumer<Recipe> addRecipe = recipe -> {
             id(recipe.potion()); id(recipe.ingredient()); id(recipe.result());
             if(recipes.size()>=256) throw new IllegalArgumentException("At most 256 generated reactions");
@@ -113,6 +137,27 @@ public final class CauldronBrewingScript {
             addRecipe.accept(recipe);
             return recipe;
         });
+        program.register("reaction-result", args -> {
+            if(args.size()!=2) throw new IllegalArgumentException("reaction-result needs potion and ingredient");
+            var row=recipes.get(new Key(id(args.get(0)),id(args.get(1)))); return row==null ? null : row.result();
+        });
+        program.register("on-plan", args -> {
+            if(!loading[0] || planPolicy[0]!=null || args.size()!=1 || !program.callable(args.get(0)))
+                throw new IllegalArgumentException("Expected a single on-plan function during reload");
+            planPolicy[0]=args.get(0); return null;
+        });
+        program.register("on-mixed", args -> {
+            if(!loading[0] || mixedPolicy[0]!=null || args.size()!=1 || !program.callable(args.get(0)))
+                throw new IllegalArgumentException("Expected a single on-mixed function during reload");
+            mixedPolicy[0]=args.get(0); return null;
+        });
+        program.register("on-process", args -> {
+            if(!loading[0] || processPolicy[0]!=null || args.size()!=1 || !program.callable(args.get(0)))
+                throw new IllegalArgumentException("Expected a single on-process function during reload");
+            processPolicy[0]=args.get(0); return null;
+        });
+        program.register("stirs", args -> context(args).stirs());
+        program.register("heat-ticks", args -> context(args).heatTicks());
         program.register("on-brew", args -> {
             if(!loading[0] || policy[0]!=null || args.size()!=1 || !program.callable(args.get(0)))
                 throw new IllegalArgumentException("Expected a single on-brew function during reload");
@@ -127,7 +172,7 @@ public final class CauldronBrewingScript {
         var sequence = new ArrayList<Object>(); sequence.add(new LispInterpreter.Symbol("seq")); sequence.addAll(root.subList(1,root.size()));
         program.evaluate(sequence);
         loading[0]=false; program.freeze();
-        var result = new CauldronBrewingScript(recipes,program,policy[0],heatPolicy[0]);
+        var result = new CauldronBrewingScript(recipes,program,policy[0],heatPolicy[0],processPolicy[0],planPolicy[0],mixedPolicy[0]);
         result.validatePolicy();
         return result;
     }

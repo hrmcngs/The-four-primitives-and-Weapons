@@ -121,6 +121,7 @@ import the_four_primitives_and_weapons.TheFourPrimitivesAndWeaponsMod;
 
 public class TheFourPrimitivesAndWeaponsModItems {
 	public static final DeferredRegister<Item> REGISTRY = DeferredRegister.create(ForgeRegistries.ITEMS, TheFourPrimitivesAndWeaponsMod.MODID);
+	public static final RegistryObject<Item> CAULDRON_STIRRER = REGISTRY.register("cauldron_stirrer", () -> new Item(new Item.Properties().stacksTo(1)));
 	public static final RegistryObject<Item> ALCHEMICAL_BURNER = block(TheFourPrimitivesAndWeaponsModBlocks.ALCHEMICAL_BURNER, TheFourPrimitivesAndWeaponsModTabs.TAB_YOPKEINAMONO);
 	public static final RegistryObject<Item> TICEX_WEAPON_PATTERN = REGISTRY.register("ticex_weapon_pattern", () -> new the_four_primitives_and_weapons.item.TicexWeaponPatternItem());
 	public static final RegistryObject<Item> WEAPON_UPGRADE_JOURNAL = REGISTRY.register("weapon_upgrade_journal", () -> new the_four_primitives_and_weapons.item.WeaponUpgradeJournalItem());

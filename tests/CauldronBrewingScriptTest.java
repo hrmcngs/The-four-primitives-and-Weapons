@@ -53,11 +53,21 @@ public final class CauldronBrewingScriptTest {
         check(script.recipe("minecraft:awkward", "minecraft:blaze_rod") == null, "Non-vanilla shortcuts removed");
         check(script.recipe("minecraft:awkward", "minecraft:sugar").heat() == 1, "Legacy recipes default to normal heat");
         check("minecraft:awkward".equals(script.result("minecraft:water", "minecraft:nether_wart")), "Water starter");
-        check(script.decide(new CauldronBrewingScript.Context(2,1,128,2)).fuelCost() == 1, "Single-bottle runtime cost");
-        check(script.decide(new CauldronBrewingScript.Context(2,3,128,2)).fuelCost() == 2, "Live volume must affect fuel cost");
-        check(!script.decide(new CauldronBrewingScript.Context(2,3,1,2)).allowed(), "Policy must reject insufficient fuel");
-        check(script.decide(new CauldronBrewingScript.Context(1,3,0,1)).allowed(), "Passive heat needs no burner charges");
-        check(script.decide(new CauldronBrewingScript.Context(2,1,128,2)).fuelCost() == 1, "Each invocation must have isolated local state");
+        check(script.decide(new CauldronBrewingScript.Context(2,1,128,2,3,60)).fuelCost() == 1, "Single-bottle runtime cost");
+        check(script.decide(new CauldronBrewingScript.Context(2,3,128,2,3,60)).fuelCost() == 2, "Live volume must affect fuel cost");
+        check(!script.decide(new CauldronBrewingScript.Context(2,3,1,2,3,60)).allowed(), "Policy must reject insufficient fuel");
+        check(script.decide(new CauldronBrewingScript.Context(1,3,0,1,3,60)).allowed(), "Passive heat needs no burner charges");
+        check(script.decide(new CauldronBrewingScript.Context(2,1,128,2,3,60)).fuelCost() == 1, "Each invocation must have isolated local state");
+        check(!script.decide(new CauldronBrewingScript.Context(1,1,0,1,0,60)).allowed(), "Heat alone cannot replace mixing");
+        check(!script.decide(new CauldronBrewingScript.Context(1,1,0,1,3,0)).allowed(), "Mixed ingredients need heating time");
+        check(script.process(new CauldronBrewingScript.Context(1,1,0,1,3,0))==6, "Lisp advances heating after mixing");
+        check(script.process(new CauldronBrewingScript.Context(0,1,0,1,3,54))==0, "Removing heat resets progress");
+        check(script.plan("minecraft:water",java.util.List.of("minecraft:sugar","minecraft:nether_wart")).equals(java.util.List.of(1,0)),
+                "Lisp must find the reaction order for multiple ingredients");
+        check(script.plan("minecraft:water",java.util.List.of("minecraft:dirt","minecraft:nether_wart")).equals(java.util.List.of(1)),
+                "Unusable extra ingredients must not block a usable reaction");
+        check(script.mixed(new CauldronBrewingScript.Context(0,1,0,1,3,0)), "Mix completion is independent of heat");
+        check(!script.mixed(new CauldronBrewingScript.Context(2,1,100,1,0,0)), "Unstirred materials stay recoverable");
         String row = "(recipe \"minecraft:awkward\" \"minecraft:sugar\" \"minecraft:swiftness\")";
         rejects("(cauldron-brewing " + row + row + ")");
         rejects("(cauldron-brewing) (cauldron-brewing)");

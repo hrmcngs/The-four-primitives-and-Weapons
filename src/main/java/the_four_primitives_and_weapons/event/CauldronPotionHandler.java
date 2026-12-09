@@ -55,13 +55,18 @@ public class CauldronPotionHandler {
 		if ((sl.getGameTime() % 6) != 0) return; // 間引き
 		CauldronPotionData pdata = CauldronPotionData.get(sl);
 		var positions = pdata.positions();
+		var mixing = the_four_primitives_and_weapons.world.CauldronMixingData.get(sl);
+		positions.addAll(mixing.positions());
 		if (positions.isEmpty()) return;
 		CauldronColorData cdata = CauldronColorData.get(sl);
 		for (long key : positions) {
 			BlockPos pos = BlockPos.of(key);
 			if (!sl.isLoaded(pos)) continue;
 			BlockState st = sl.getBlockState(pos);
-			if (!st.is(Blocks.WATER_CAULDRON)) { pdata.remove(pos); cdata.removeColor(pos); syncRemove(sl, pos); continue; }
+			if (!st.is(Blocks.WATER_CAULDRON)) {
+				if (st.is(Blocks.CAULDRON) && !mixing.pending(pos)) continue;
+				pdata.remove(pos); mixing.remove(pos); cdata.removeColor(pos); syncRemove(sl, pos); continue;
+			}
 			the_four_primitives_and_weapons.brewing.CauldronBrewing.tryDroppedIngredients(sl, pos);
 			Integer col = cdata.getColor(pos);
 			if (col == null) continue;

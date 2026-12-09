@@ -40,16 +40,35 @@ public final class CauldronBrewingSmoke {
     }
     private static void check(boolean value, String reason) { if (!value) throw new AssertionError(reason); }
     private static ItemStack potion(Potion potion) { return PotionUtils.setPotion(new ItemStack(Items.POTION), potion); }
-    private static PlayerInteractEvent.RightClickBlock interact(Brewer player, BlockPos pos, ItemStack held) {
+    private static PlayerInteractEvent.RightClickBlock rawInteract(Brewer player, BlockPos pos, ItemStack held) {
         player.setItemInHand(InteractionHand.MAIN_HAND, held);
-        var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos,
-                new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+        var start=player.getEyePosition(); var end=start.add(player.getViewVector(1).scale(4.5));
+        var ray=player.level().clip(new net.minecraft.world.level.ClipContext(start,end,net.minecraft.world.level.ClipContext.Block.OUTLINE,
+                net.minecraft.world.level.ClipContext.Fluid.NONE,player));
+        var hit=ray.getType()==HitResult.Type.BLOCK && ray.getBlockPos().equals(pos) ? ray
+                : new BlockHitResult(new Vec3(pos.getX()+.03,pos.getY()+1,pos.getZ()+.03),Direction.UP,pos,false);
+        var event = new PlayerInteractEvent.RightClickBlock(player, InteractionHand.MAIN_HAND, pos,hit);
         MinecraftForge.EVENT_BUS.post(event);
         return event;
+    }
+    private static void advance(ServerLevel world, int ticks) {
+        world.getServer().getWorldData().overworldData().setGameTime(world.getGameTime()+ticks);
+    }
+    /** Existing regression scenarios include the full new mixing/heating workflow. */
+    private static void finishBatch(ServerLevel world, BlockPos pos) {
+        var mixing=CauldronMixingData.get(world);
+        if(!mixing.pending(pos) || !CauldronBrewing.heated(world,pos)) return;
+        mixing.setRod(pos,true);
+        for(int i=0;i<3;i++) { advance(world,6); mixing.stir(pos,world.getGameTime()); }
+        for(int i=0;i<10;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+    }
+    private static PlayerInteractEvent.RightClickBlock interact(Brewer player,BlockPos pos,ItemStack held) {
+        var event=rawInteract(player,pos,held); finishBatch(player.serverLevel(),pos); return event;
     }
     private static void empty(ServerLevel world, BlockPos pos) {
         world.setBlockAndUpdate(pos, Blocks.CAULDRON.defaultBlockState());
         CauldronPotionData.get(world).remove(pos);
+        CauldronMixingData.get(world).remove(pos);
         CauldronBloodData.get(world).remove(pos);
         CauldronColorData.get(world).removeColor(pos);
     }
@@ -59,7 +78,137 @@ public final class CauldronBrewingSmoke {
         var player = new Brewer(world);
         player.setPos(Vec3.atCenterOf(pos));
         var data = CauldronPotionData.get(world);
+        var mixing = CauldronMixingData.get(world);
         check("minecraft:swiftness".equals(CauldronBrewingReload.current().result("minecraft:awkward", "minecraft:sugar")), "Bundled Lisp must load");
+        for(float angle:new float[]{0,30,90,180,270,359}) {
+            var rodPoint=CauldronIngredientLayout.rodPoint(pos,angle,1.25);
+            var eye=new Vec3(pos.getX()+.5,pos.getY()+2.62,pos.getZ()+2.3);
+            var end=eye.add(rodPoint.subtract(eye).normalize().scale(4.5));
+            check(CauldronIngredientLayout.rodHit(pos,angle,eye,end).isPresent(), "Rendered rod must be selectable at angle "+angle);
+            check(rodPoint.x>pos.getX()+.125 && rodPoint.x<pos.getX()+.875 && rodPoint.z>pos.getZ()+.125 && rodPoint.z<pos.getZ()+.875,
+                    "The stirring shaft must tilt inward rather than pass through the rim");
+        }
+        // Drop a full recipe in an inconvenient order; no material may react prematurely.
+        empty(world,pos);
+        world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL,1));
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        mixing.setRod(pos,true);
+        var sugarDrop=new net.minecraft.world.entity.item.ItemEntity(world,pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5,new ItemStack(Items.SUGAR));
+        var redstoneDrop=new net.minecraft.world.entity.item.ItemEntity(world,pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5,new ItemStack(Items.REDSTONE));
+        var wartDrop=new net.minecraft.world.entity.item.ItemEntity(world,pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5,new ItemStack(Items.NETHER_WART));
+        world.addFreshEntity(redstoneDrop); world.addFreshEntity(sugarDrop); world.addFreshEntity(wartDrop);
+        CauldronBrewing.tryDroppedIngredients(world,pos);
+        check(mixing.ingredients(pos).size()==3 && mixing.ingredient(pos).is(Items.NETHER_WART)
+                && !redstoneDrop.isAlive() && !sugarDrop.isAlive() && !wartDrop.isAlive(), "Dropped recipe materials must be accepted together and ordered by Lisp");
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER, "Bulk input must not immediately change the water");
+        var queueSave=CauldronMixingData.load(mixing.save(new CompoundTag()));
+        check(queueSave.ingredients(pos).size()==3 && queueSave.ingredients(pos).get(2).is(Items.REDSTONE), "The whole batch order must survive save/load");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        for(int i=0;i<30;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.LONG_SWIFTNESS && !mixing.pending(pos)
+                && mixing.ingredients(pos).isEmpty() && data.getIngredient(pos).isEmpty(), "One mixing operation must process all three reactions and remove every ingredient display");
+        // Cancelling a batch must recover all of its materials.
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        var bulkSugar=new ItemStack(Items.SUGAR); var bulkWart=new ItemStack(Items.NETHER_WART);
+        check(CauldronBrewing.stageMany(world,pos,List.of(bulkSugar,bulkWart),true), "Programmatic batch input uses the same Lisp plan");
+        check(mixing.refunds(pos).size()==2, "Both materials must be returned when cancelling an unfinished batch");
+        player.setShiftKeyDown(true); rawInteract(player,pos,ItemStack.EMPTY); player.setShiftKeyDown(false);
+        check(!mixing.pending(pos), "Cancelling must clear the whole batch rather than one material");
+        // Cursor targeting retrieves one undissolved item without removing the rod.
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        world.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState()); mixing.setRod(pos,true);
+        var aimedWart=new ItemStack(Items.NETHER_WART); aimedWart.getOrCreateTag().putString("PickupTest","exact");
+        check(CauldronBrewing.stageMany(world,pos,List.of(aimedWart,new ItemStack(Items.SUGAR)),true), "Prepare two cursor-selectable materials");
+        var anchors=mixing.displayIngredients(pos);
+        var beforeAnchor=CauldronIngredientLayout.position(pos,anchors,0,9/16.0,35);
+        var swapped=List.of(anchors.get(1),anchors.get(0));
+        check(beforeAnchor.equals(CauldronIngredientLayout.position(pos,swapped,1,9/16.0,35)), "Recipe reordering must not teleport an ingredient");
+        check(beforeAnchor.equals(CauldronIngredientLayout.position(pos,List.of(anchors.get(0)),0,9/16.0,35)), "Removing another ingredient must not change the remaining ingredient position");
+        var target=CauldronIngredientLayout.position(pos,mixing.displayIngredients(pos),0,9/16.0,mixing.motion(pos).angle(world.getGameTime(),0));
+        player.setPos(target.x,pos.getY()+1,target.z); player.setXRot(90); player.setYRot(0);
+        rawInteract(player,pos,ItemStack.EMPTY);
+        check(mixing.rod(pos) && mixing.ingredients(pos).size()==1 && mixing.ingredient(pos).is(Items.SUGAR),
+                "Looking at a material must retrieve only that item while keeping the rod installed");
+        check(player.getInventory().items.stream().anyMatch(stack -> stack.is(Items.NETHER_WART) && stack.hasTag()
+                && stack.getTag().getString("PickupTest").equals("exact")), "Cursor recovery must preserve the actual item NBT");
+        player.setPos(Vec3.atCenterOf(pos)); player.setXRot(0); player.setYRot(0);
+        check(CauldronBrewing.stage(world,pos,new ItemStack(Items.NETHER_WART),true), "A recovered precursor can be inserted again");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        check(mixing.pending(pos) && mixing.displayIngredients(pos).stream().allMatch(ItemStack::isEmpty)
+                && PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER, "Mixing must dissolve visible materials before heating changes the water");
+        var dissolvedSave=CauldronMixingData.load(mixing.save(new CompoundTag()));
+        check(dissolvedSave.displayIngredients(pos).stream().allMatch(ItemStack::isEmpty), "Dissolved materials must not reappear after save/load");
+        check(CauldronBrewing.stage(world,pos,new ItemStack(Items.REDSTONE),true), "Dissolved materials must allow adding the next valid reagent");
+        check(mixing.displayIngredients(pos).stream().filter(stack -> !stack.isEmpty()).count()==1
+                && mixing.displayIngredients(pos).get(2).is(Items.REDSTONE), "Only the newly added undissolved material stays visible");
+        check(!mixing.canTake(pos,0) && mixing.take(pos,0).isEmpty(), "Dissolved ingredients cannot be duplicated by retrieving them");
+        var redstoneTarget=CauldronIngredientLayout.position(pos,mixing.displayIngredients(pos),2,9/16.0,mixing.motion(pos).angle(world.getGameTime(),0));
+        player.setPos(redstoneTarget.x,pos.getY()+1,redstoneTarget.z); player.setXRot(90);
+        rawInteract(player,pos,ItemStack.EMPTY);
+        check(mixing.ingredients(pos).size()==2 && mixing.displayIngredients(pos).stream().allMatch(ItemStack::isEmpty),
+                "Cursor selection must keep queue indices correct when earlier ingredients are dissolved");
+        player.setPos(Vec3.atCenterOf(pos)); player.setXRot(0);
+        check(CauldronBrewing.stage(world,pos,new ItemStack(Items.REDSTONE),true), "Reinsert the selected reagent");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        for(int i=0;i<30;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.LONG_SWIFTNESS && !mixing.pending(pos),
+                "Dissolved and newly added ingredients must still finish all reactions exactly once");
+        // Materials may be inserted before a full recipe exists; leftovers must not block usable inputs.
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        world.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState()); mixing.setRod(pos,true);
+        var glowstone=new ItemStack(Items.GLOWSTONE_DUST,64);
+        rawInteract(player,pos,glowstone);
+        check(glowstone.getCount()==63 && mixing.ingredients(pos).size()==1, "A normal click inserts one material rather than filling eight slots");
+        var powder=new ItemStack(Items.BLAZE_POWDER,64);
+        rawInteract(player,pos,powder);
+        check(powder.getCount()==63 && mixing.ingredients(pos).size()==2, "An incomplete reaction chain must not reject material insertion");
+        rawInteract(player,pos,new ItemStack(Items.NETHER_WART));
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        check(mixing.displayIngredients(pos).stream().allMatch(ItemStack::isEmpty), "The completed precursor chain dissolves after mixing");
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        for(int i=0;i<30;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.STRONG_STRENGTH, "Previously incomplete ingredients become a full recipe when the missing precursor is added");
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        mixing.setRod(pos,true);
+        check(CauldronBrewing.stageMany(world,pos,List.of(new ItemStack(Items.NETHER_WART),new ItemStack(Items.BLAZE_POWDER),new ItemStack(Items.BLAZE_POWDER)),true), "Extra duplicate materials can be stored");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        check(mixing.displayIngredients(pos).stream().filter(stack -> !stack.isEmpty()).count()==1 && mixing.refunds(pos).size()==1,
+                "Only usable materials dissolve; an unused duplicate stays visible and recoverable");
+        for(int i=0;i<20;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.STRENGTH && mixing.canTake(pos,0), "An unused extra ingredient must not stop valid reactions");
+        // User regression: full dropped stacks of nether wart + golden carrot must yield night vision.
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState()); mixing.setRod(pos,true);
+        var wartStack=new ItemEntity(world,pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5,new ItemStack(Items.NETHER_WART,64));
+        var carrotStack=new ItemEntity(world,pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5,new ItemStack(Items.GOLDEN_CARROT,64));
+        world.addFreshEntity(wartStack); world.addFreshEntity(carrotStack); CauldronBrewing.tryDroppedIngredients(world,pos);
+        check(mixing.ingredients(pos).size()==2 && wartStack.getItem().getCount()==63 && carrotStack.getItem().getCount()==63,
+                "A stack of each material supplies one portion, not an endlessly refilled queue");
+        check(wartStack.getX()>pos.getX()+.85 && carrotStack.getX()>pos.getX()+.85, "Surplus materials must be returned outside the bowl");
+        wartStack.setPos(pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5); carrotStack.setPos(pos.getX()+.5,pos.getY()+.7,pos.getZ()+.5);
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); CauldronBrewing.tryDroppedIngredients(world,pos); }
+        check(mixing.stirs(pos)==3 && mixing.ingredients(pos).size()==2, "Repeated dropped-item scans must not reset mixing progress");
+        for(int i=0;i<8;i++) { advance(world,6); CauldronBrewing.tryDroppedIngredients(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER && mixing.pending(pos), "A combined recipe must not expose an intermediate awkward potion");
+        advance(world,6); CauldronBrewing.tryDroppedIngredients(world,pos);
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.NIGHT_VISION && !mixing.pending(pos),
+                "Water, nether wart and golden carrot must complete directly as night vision in one heating batch");
+        check(wartStack.getItem().getCount()==63 && carrotStack.getItem().getCount()==63, "Each dropped stack must only be consumed once");
+        wartStack.discard(); carrotStack.discard();
+        // Combined reactions must not commit just the first step when burner fuel is insufficient.
+        empty(world,pos); world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState());
+        world.setBlockAndUpdate(pos.below(),TheFourPrimitivesAndWeaponsModBlocks.ALCHEMICAL_BURNER.get().defaultBlockState());
+        var atomicBurner=(AlchemicalBurnerBlockEntity)world.getBlockEntity(pos.below());
+        var singleCharge=new CompoundTag(); singleCharge.putInt("Charges",1); atomicBurner.load(singleCharge); atomicBurner.ignite(); mixing.setRod(pos,true);
+        check(CauldronBrewing.stageMany(world,pos,List.of(new ItemStack(Items.NETHER_WART),new ItemStack(Items.GOLDEN_CARROT)),true), "Prepare a two-reaction burner batch");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        for(int i=0;i<10;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER && atomicBurner.charges()==1 && mixing.ingredients(pos).size()==2,
+                "Insufficient fuel must not leave a combined batch as awkward potion or partly spend fuel");
+        atomicBurner.fuel(new ItemStack(Items.BLAZE_POWDER),true); advance(world,6); CauldronBrewing.process(world,pos);
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.NIGHT_VISION && atomicBurner.charges()==127 && !mixing.pending(pos),
+                "Refueling completes the whole batch once and charges for both vanilla reactions");
         // Compare every normal-potion reaction against Minecraft's own brewing implementation.
         var script = CauldronBrewingReload.current();
         int vanillaReactions = 0;
@@ -105,6 +254,55 @@ public final class CauldronBrewingSmoke {
                 "Custom output NBT must not be silently lost during import");
         check(importedScript.result("minecraft:water", "minecraft:gunpowder") == null,
                 "Splash conversion must not become an ordinary drinkable potion recipe");
+        // Actual interaction flow: installed/removable rod, staged ingredient, mixing, then heat.
+        empty(world,pos);
+        world.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState());
+        var stirrer=new ItemStack(the_four_primitives_and_weapons.init.TheFourPrimitivesAndWeaponsModItems.CAULDRON_STIRRER.get());
+        rawInteract(player,pos,stirrer);
+        check(stirrer.isEmpty() && mixing.rod(pos), "Install a real removable stirrer into an empty cauldron");
+        world.setBlockAndUpdate(pos,Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL,1));
+        var stagedWart=new ItemStack(Items.NETHER_WART,2); stagedWart.getOrCreateTag().putString("TestMetadata","keep");
+        Integer beforeColor=CauldronColorData.get(world).getColor(pos);
+        rawInteract(player,pos,stagedWart);
+        check(stagedWart.getCount()==1 && mixing.pending(pos) && PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER
+                && java.util.Objects.equals(beforeColor,CauldronColorData.get(world).getColor(pos)), "Adding a material must not change the liquid or color");
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        for(int i=0;i<12;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(mixing.pending(pos) && mixing.heatTicks(pos)==0, "Heat without mixing cannot complete a potion");
+        world.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState());
+        rawInteract(player,pos,ItemStack.EMPTY);
+        rawInteract(player,pos,ItemStack.EMPTY);
+        check(mixing.stirs(pos)==1, "Repeated interaction in the same tick must not bypass the mixing cooldown");
+        for(int i=0;i<2;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        var savedMix=CauldronMixingData.load(mixing.save(new CompoundTag()));
+        check(savedMix.motion(pos).equals(mixing.motion(pos)), "Animation phase must survive cauldron save/load");
+        check(savedMix.rod(pos) && savedMix.stirs(pos)==3 && savedMix.ingredient(pos).getCount()==1
+                && savedMix.ingredient(pos).getTag().getString("TestMetadata").equals("keep"), "Rod, pending ingredient NBT and mixing progress must persist");
+        advance(world,6); CauldronBrewing.process(world,pos);
+        check(mixing.pending(pos) && mixing.heatTicks(pos)==0, "Mixing without heat cannot complete a potion");
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        for(int i=0;i<9;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.WATER && mixing.heatTicks(pos)==54
+                && java.util.Objects.equals(beforeColor,CauldronColorData.get(world).getColor(pos)), "Color must stay unchanged until heating completes");
+        advance(world,6); CauldronBrewing.process(world,pos);
+        check(!mixing.pending(pos) && mixing.rod(pos) && PotionUtils.getPotion(data.getPotion(pos))==Potions.AWKWARD
+                && CauldronColorData.get(world).getColor(pos)==PotionUtils.getColor(potion(Potions.AWKWARD)), "Mixing plus heat changes potion and color only on completion");
+        var stagedSugar=new ItemStack(Items.SUGAR,2);
+        rawInteract(player,pos,stagedSugar);
+        rawInteract(player,pos,new ItemStack(Items.GLASS_BOTTLE));
+        check(stagedSugar.getCount()==1 && world.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL)==1,
+                "Pending batches must not consume extra materials or allow early bottling");
+        for(int i=0;i<3;i++) { advance(world,6); rawInteract(player,pos,ItemStack.EMPTY); }
+        for(int i=0;i<3;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        world.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState()); advance(world,6); CauldronBrewing.process(world,pos);
+        check(mixing.heatTicks(pos)==0 && mixing.pending(pos), "Removing the heat must reset unfinished heating");
+        world.setBlockAndUpdate(pos.below(),Blocks.CAMPFIRE.defaultBlockState());
+        for(int i=0;i<10;i++) { advance(world,6); CauldronBrewing.process(world,pos); }
+        check(PotionUtils.getPotion(data.getPotion(pos))==Potions.SWIFTNESS && !mixing.pending(pos), "The one-bottle batch completes after mixing and reheating");
+        player.setShiftKeyDown(true); rawInteract(player,pos,ItemStack.EMPTY); player.setShiftKeyDown(false);
+        check(!mixing.rod(pos) && player.getInventory().contains(new ItemStack(the_four_primitives_and_weapons.init.TheFourPrimitivesAndWeaponsModItems.CAULDRON_STIRRER.get())),
+                "Sneak interaction removes and returns the installed stirrer");
+        check(!mixing.setRod(pos,false), "Removing a missing rod cannot duplicate it");
         empty(world, pos);
         world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
         world.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 1));
@@ -146,13 +344,13 @@ public final class CauldronBrewingSmoke {
         check(player.getMainHandItem().is(Items.POTION), "Full cauldron must not consume a fourth potion");
         var sugar = new ItemStack(Items.SUGAR, 3);
         interact(player, pos, sugar);
-        check(sugar.getCount() == 3 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD, "Unheated brew must not consume or react");
+        check(sugar.getCount() == 2 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD, "Unheated input is stored once without reacting");
         world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, false));
         check(!CauldronBrewing.heated(world, pos), "Unlit campfire must not heat");
         world.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, true));
-        interact(player, pos, sugar);
+        interact(player, pos, ItemStack.EMPTY);
         check(sugar.getCount() == 2 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.SWIFTNESS, "Lit campfire and sugar must brew swiftness");
-        check(data.getIngredient(pos).is(Items.SUGAR) && data.getIngredient(pos).getCount() == 1, "Brewed ingredient must be recorded for display");
+        check(data.getIngredient(pos).isEmpty() && !CauldronMixingData.get(world).pending(pos), "Finished ingredients must disappear from the cauldron");
         check(world.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL) == 3, "A reaction must preserve liquid volume");
         var unrelated = new ItemStack(Items.DIRT, 4);
         interact(player, pos, unrelated);
@@ -170,9 +368,10 @@ public final class CauldronBrewingSmoke {
         var drop = new ItemEntity(world, pos.getX() + .5, pos.getY() + .6, pos.getZ() + .5, new ItemStack(Items.BLAZE_POWDER, 2));
         world.addFreshEntity(drop);
         CauldronBrewing.tryDroppedIngredients(world, pos);
+        finishBatch(world,pos);
         check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRENGTH && drop.getItem().getCount() == 1, "Dropped ingredients must brew and consume exactly one");
-        check(data.getIngredient(pos).is(Items.BLAZE_POWDER), "Dropped ingredient must appear in the cauldron display");
-        check(CauldronPotionData.load(data.save(new CompoundTag())).getIngredient(pos).is(Items.BLAZE_POWDER), "Displayed ingredient must survive save/load");
+        check(data.getIngredient(pos).isEmpty(), "Consumed dropped ingredients must not remain displayed");
+        check(CauldronPotionData.load(data.save(new CompoundTag())).getIngredient(pos).isEmpty(), "Completed ingredient display must stay empty after save/load");
         int previousPackets = player.packets;
         MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.ChunkWatchEvent.Watch(player, world.getChunkAt(pos), world));
         check(player.packets == previousPackets + 1, "Watching a chunk must synchronize its ingredient displays");
@@ -211,8 +410,8 @@ public final class CauldronBrewingSmoke {
         world.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
         var rodIngredient = new ItemStack(Items.BLAZE_POWDER, 2);
         interact(player, pos, rodIngredient);
-        check(rodIngredient.getCount() == 2 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD,
-                "A normal campfire must not satisfy a high-heat recipe");
+        check(rodIngredient.getCount() == 1 && PotionUtils.getPotion(data.getPotion(pos)) == Potions.AWKWARD,
+                "Staging an unheated reaction must preserve the original potion");
         var burnerPos = pos.below();
         world.setBlockAndUpdate(burnerPos, TheFourPrimitivesAndWeaponsModBlocks.ALCHEMICAL_BURNER.get().defaultBlockState());
         var burner = (AlchemicalBurnerBlockEntity) world.getBlockEntity(burnerPos);
@@ -247,10 +446,10 @@ public final class CauldronBrewingSmoke {
         check(CauldronBrewing.heatLevel(world, pos) == 2 && world.getBlockState(burnerPos).getValue(AlchemicalBurnerBlock.LIT), "Fueled burner provides high heat and light state");
         CauldronBrewing.tryDroppedIngredients(world, pos);
         check(burner.charges() == 128, "Idle burner must not burn fuel");
-        interact(player, pos, rodIngredient);
+        interact(player, pos, ItemStack.EMPTY);
         check(PotionUtils.getPotion(data.getPotion(pos)) == Potions.STRENGTH && burner.charges() == 127 && rodIngredient.getCount() == 1,
                 "High-heat reaction must consume exactly one charge and ingredient");
-        check(!CauldronBrewing.brew(world, pos, new ItemStack(Items.DIRT), true) && burner.charges() == 127, "Failed reaction must not spend fuel");
+        check(!CauldronBrewing.stage(world, pos, new ItemStack(Items.DIRT), true) && burner.charges() == 127, "Failed reaction must not spend fuel");
         var savedBurner = new AlchemicalBurnerBlockEntity(burnerPos, world.getBlockState(burnerPos));
         savedBurner.load(burner.saveWithoutMetadata());
         check(savedBurner.charges() == 127, "Burner charges must survive NBT save/load");
@@ -293,12 +492,14 @@ public final class CauldronBrewingSmoke {
         var limitedFuel = new CompoundTag(); limitedFuel.putInt("Charges",1); burner.load(limitedFuel); burner.ignite();
         var apple = new ItemStack(Items.GHAST_TEAR);
         interact(player,pos,apple);
-        check(apple.getCount()==1 && burner.charges()==1 && PotionUtils.getPotion(data.getPotion(pos))==Potions.AWKWARD
-                && data.getIngredient(pos).isEmpty(), "Rejected Lisp policy must not consume fuel, ingredients or change liquid/display");
-        interact(player,pos,new ItemStack(Items.GLASS_BOTTLE));
-        interact(player,pos,apple);
-        check(apple.isEmpty() && burner.charges()==0 && PotionUtils.getPotion(data.getPotion(pos))==Potions.REGENERATION,
-                "The same rule must accept the same ingredient after reducing the live liquid volume");
+        check(apple.isEmpty() && burner.charges()==1 && PotionUtils.getPotion(data.getPotion(pos))==Potions.AWKWARD
+                && CauldronMixingData.get(world).pending(pos), "Insufficient fuel must retain the staged ingredient and unchanged liquid");
+        rawInteract(player,pos,new ItemStack(Items.GLASS_BOTTLE));
+        check(world.getBlockState(pos).getValue(LayeredCauldronBlock.LEVEL)==3, "Unfinished batches cannot be bottled");
+        var replenished=new CompoundTag(); replenished.putInt("Charges",2); burner.load(replenished); burner.ignite();
+        advance(world,6); CauldronBrewing.process(world,pos);
+        check(burner.charges()==0 && PotionUtils.getPotion(data.getPotion(pos))==Potions.REGENERATION
+                && !CauldronMixingData.get(world).pending(pos), "Refueling must complete the stored batch without another ingredient");
 
         var buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -313,7 +514,8 @@ public final class CauldronBrewingSmoke {
             buf.clear();
             var chunk = new net.minecraft.world.level.ChunkPos(pos);
             var display = new CauldronIngredientSync.Snapshot(world.dimension().location(), chunk.x, chunk.z, true,
-                    List.of(new CauldronIngredientSync.Entry(pos.asLong(), new net.minecraft.resources.ResourceLocation("minecraft:blaze_powder"))));
+                    List.of(new CauldronIngredientSync.Entry(pos.asLong(), new net.minecraft.resources.ResourceLocation("minecraft:blaze_powder"),true,true,world.getGameTime(),
+                            List.of(new net.minecraft.resources.ResourceLocation("minecraft:blaze_powder"),new net.minecraft.resources.ResourceLocation("minecraft:redstone"),new net.minecraft.resources.ResourceLocation("minecraft:nether_wart")),new CauldronStirMotion(world.getGameTime(),world.getGameTime()+80,123))));
             CauldronIngredientSync.Snapshot.write(display, buf);
             check(display.equals(CauldronIngredientSync.Snapshot.read(buf)), "Visual ingredient snapshots must preserve item, chunk and dimension");
             boolean outsideRejected = false;

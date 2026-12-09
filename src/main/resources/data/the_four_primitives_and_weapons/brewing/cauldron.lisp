@@ -44,6 +44,23 @@
         ingredients)))
   (registry-each "potion" import-potion 0)
 
+  ; Use the longest available reaction chain. Extra materials stay recoverable.
+  (define (remove-at values index)
+    (if (= index 0) (rest values)
+        (append (list (first values)) (remove-at (rest values) (- index 1)))))
+  (define (plan-reactions input materials)
+    (best-reaction input materials 0 (list)))
+  (define (best-reaction input materials index best)
+    (if (or (>= index (length materials)) (= (length best) (length materials))) best
+        (let ((ingredient (nth materials index)))
+          (let ((result (reaction-result input ingredient)))
+            (let ((candidate (if result
+                                 (append (list ingredient) (plan-reactions result (remove-at materials index)))
+                                 (list))))
+              (best-reaction input materials (+ index 1)
+                (if (> (length candidate) (length best)) candidate best)))))))
+  (on-plan plan-reactions)
+
   ; Java supplies block facts; this function assigns their gameplay meaning.
   (on-heat
     (lambda (source)
@@ -59,9 +76,20 @@
   (define (batch-cost ctx)
     (if (= (heat ctx) 2) (ceil (/ (volume ctx) 2)) 0))
 
+  ; Heating begins only after mixing. Removing heat resets the boiling timer.
+  (define mixed? (lambda (ctx) (>= (stirs ctx) 3)))
+  (on-mixed mixed?)
+  (on-process
+    (lambda (ctx)
+      (if (and (mixed? ctx) (>= (heat ctx) (required-heat ctx)))
+          (if (< (heat-ticks ctx) 60) (+ (heat-ticks ctx) 6) 60)
+          0)))
+
   (define can-brew?
     (all-rules
-      (list (lambda (ctx) (>= (heat ctx) (required-heat ctx)))
+      (list mixed?
+            (lambda (ctx) (>= (heat-ticks ctx) 60))
+            (lambda (ctx) (>= (heat ctx) (required-heat ctx)))
             (lambda (ctx) (>= (fuel ctx) (batch-cost ctx))))))
 
   (on-brew
