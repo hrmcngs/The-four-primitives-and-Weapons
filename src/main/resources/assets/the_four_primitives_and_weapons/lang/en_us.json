@@ -1398,5 +1398,13 @@
   "gui.the_four_primitives_and_weapons.koshirae.dye_tsuka_cord": "Dye Grip Cord",
   "gui.the_four_primitives_and_weapons.koshirae.tsuba.hexagon": "Guard: Hexagonal",
   "gui.the_four_primitives_and_weapons.koshirae.wrap.spiral": "Spiral wrap",
-  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "Lattice wrap"
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "Lattice wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.checker": "Checkered wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.chevron": "Chevron wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.rings": "Ring wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.double_spiral": "Fine spiral wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.ladder": "Ladder wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.scales": "Scale wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.flower": "Guard: Flower",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.gear": "Guard: Gear"
 }

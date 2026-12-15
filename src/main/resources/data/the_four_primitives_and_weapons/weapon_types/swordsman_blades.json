@@ -1,0 +1,16 @@
+{
+  "_comment": "放浪剣士用の刀。短刀はsmall_sword、刀と大太刀はkatana。本体へのアイテム追加時にもモデルと能力値を共用する。",
+  "types": {
+    "small_sword": {
+      "items": [
+        "maw_alife_addon:tanto"
+      ]
+    },
+    "katana": {
+      "items": [
+        "maw_alife_addon:katana",
+        "maw_alife_addon:odachi"
+      ]
+    }
+  }
+}

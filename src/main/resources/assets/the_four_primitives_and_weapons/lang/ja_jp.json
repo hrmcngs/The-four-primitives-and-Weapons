@@ -1397,5 +1397,13 @@
   "gui.the_four_primitives_and_weapons.koshirae.dye_tsuka_cord": "柄巻の紐を染める",
   "gui.the_four_primitives_and_weapons.koshirae.tsuba.hexagon": "鐔：六角形",
   "gui.the_four_primitives_and_weapons.koshirae.wrap.spiral": "斜め巻風",
-  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "格子巻風"
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "格子巻風",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.checker": "市松模様",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.chevron": "山形模様",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.rings": "輪模様",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.double_spiral": "細かい螺旋模様",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.ladder": "はしご模様",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.scales": "うろこ模様",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.flower": "鐔：花形",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.gear": "鐔：歯車形"
 }

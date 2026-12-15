@@ -48,6 +48,8 @@ public class IronKatanaItem extends SwordItem {
 	@Override
 	public void inventoryTick(ItemStack itemstack, Level world, Entity entity, int slot, boolean selected) {
 		super.inventoryTick(itemstack, world, entity, slot, selected);
+		if (!world.isClientSide)
+			the_four_primitives_and_weapons.util.IronKatanaRoll.initialize(itemstack, world.random);
 		if (selected)
 			IronKatanaturuwoShoudeChituteiruJiannoteitukuProcedure.execute(world, entity.getX(), entity.getY(), entity.getZ(), entity);
 	}

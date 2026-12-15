@@ -14,7 +14,7 @@ public final class TsubaOutlineTest {
         if(diamond.length!=4)throw new AssertionError("Diamond must have four corners");
         near(diamond[0][0],1);near(diamond[1][1],1);near(area(diamond),2);
         if(area(circle)<=3||area(TsubaOutline.points("oval",1,true))<=2)throw new AssertionError("Bad winding or contour");
-        for(String style:new String[]{"square","octagon","mokko","hexagon"}) {
+        for(String style:new String[]{"square","octagon","mokko","hexagon","flower","gear"}) {
             var points=TsubaOutline.points(style,1,true);
             if(area(points)<=1.8)throw new AssertionError("Degenerate or reversed "+style);
             for(var point:points)if(!Double.isFinite(point[0])||Math.hypot(point[0],point[1])>1.000001)
@@ -27,7 +27,7 @@ public final class TsubaOutlineTest {
         var mokko=TsubaOutline.points("mokko",1,true);
         if(Math.hypot(mokko[4][0],mokko[4][1])>.8)throw new AssertionError("Mokko indent missing");
         // Every shader-facing quad needs a nonzero first triangle and complete cap coverage.
-        for(String style:new String[]{"circle","oval","diamond","square","octagon","mokko","hexagon"}) {
+        for(String style:new String[]{"circle","oval","diamond","square","octagon","mokko","hexagon","flower","gear"}) {
             double[][] outline=TsubaOutline.points(style,1.05,true);
             double cellsArea=0;
             double minU=Double.POSITIVE_INFINITY,maxU=Double.NEGATIVE_INFINITY;
