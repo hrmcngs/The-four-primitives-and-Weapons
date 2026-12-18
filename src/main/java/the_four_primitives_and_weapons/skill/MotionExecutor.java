@@ -520,12 +520,8 @@ public class MotionExecutor {
 	/** 方角に左右されない、前後・左右・上下の各軸による攻撃範囲判定。 */
 	private static boolean isInsideAttackLane(LivingEntity target, Vec3 origin, Vec3 forward, Vec3 right,
 			double minForward, double maxForward, double halfWidth, double height) {
-		Vec3 offset = target.getBoundingBox().getCenter().subtract(origin);
-		double forwardDistance = offset.dot(forward);
-		double sideDistance = Math.abs(offset.dot(right));
-		return forwardDistance >= minForward && forwardDistance <= maxForward
-				&& sideDistance <= halfWidth + target.getBbWidth() * 0.5
-				&& offset.y >= -0.75 && offset.y <= height;
+        return the_four_primitives_and_weapons.util.WeaponAttackGeometry.insideLane(
+                target, origin, forward, right, minForward, maxForward, halfWidth, height);
 	}
 
     // === 竹破壊ユーティリティ ===
@@ -640,20 +636,7 @@ public class MotionExecutor {
      */
     private static Vec3[] fanPoints(Player player, Vec3 look, Vec3 playerPos, double tilt) {
         tilt = DualWieldRules.mirroredTilt(tilt, AttackHandContext.mirrored(player));
-        Vec3 right = new Vec3(-look.z, 0, look.x).normalize();
-        double scale = fanScale(player);
-        double fwd = 3.0 * scale;                      // ^3 ( 前方 ) を範囲でスケール
-        double sideBase = 2.0 * scale;                 // 横の広がり
-        double[] sides   = { -sideBase, 0.0, sideBase };
-        double[] heights = { 1.2 - tilt, 1.2, 1.2 + tilt }; // ^0.7 / ^1.2 / ^1.7 ( 斜め )
-        Vec3[] pts = new Vec3[3];
-        for (int k = 0; k < 3; k++) {
-            pts[k] = new Vec3(
-                    playerPos.x + look.x * fwd + right.x * sides[k],
-                    playerPos.y + heights[k],
-                    playerPos.z + look.z * fwd + right.z * sides[k]);
-        }
-        return pts;
+        return the_four_primitives_and_weapons.util.WeaponAttackGeometry.fanPoints(look, playerPos, tilt, fanScale(player));
     }
 
     public static void breakBambooInPath(Level world, Vec3 startPos, Vec3 direction, double range) {
