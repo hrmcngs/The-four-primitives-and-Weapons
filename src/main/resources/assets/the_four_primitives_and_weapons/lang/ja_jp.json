@@ -922,6 +922,7 @@
   "container.the_four_primitives_and_weapons.koshirae": "拵え机",
   "saya.style.gunto": "軍刀拵えの鞘",
   "item.the_four_primitives_and_weapons.boundary_blade": "境界剣",
+  "message.the_four_primitives_and_weapons.boundary_blade.touch": "現れた剣に触れると道が開く",
   "item.the_four_primitives_and_weapons.blade_field_tome": "剣界の書",
   "item.the_four_primitives_and_weapons.corrosion_crystal": "侵食結晶",
   "block.the_four_primitives_and_weapons.violet_corrosion_crystal": "紫の侵食結晶",

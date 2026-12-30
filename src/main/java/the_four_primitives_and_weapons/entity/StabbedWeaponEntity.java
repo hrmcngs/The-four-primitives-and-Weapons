@@ -33,8 +33,6 @@ public class StabbedWeaponEntity extends Entity {
     @Override
     public float getPickRadius() { return 0.0F; }
 
-	/** 0より大きい間は回収不能な次元移動演出。サーバー側だけで寿命を数える。 */
-	private int ritualLifetime;
     /** trueなら回収操作で消える装飾。アイテムをプレイヤーへ渡さない。 */
     public static final String TAG_DISAPPEAR_ON_PICKUP = "DisappearOnPickup";
     private boolean disappearOnPickup;
@@ -272,10 +270,6 @@ public class StabbedWeaponEntity extends Entity {
         this.disappearOnPickup = value;
     }
 
-	public void setRitualLifetime(int ticks) {
-		this.ritualLifetime = Math.max(0, ticks);
-	}
-
 	@Override
 	public boolean isPickable() {
 		return !this.isRemoved(); // 右クリック / 攻撃でターゲット可能
@@ -339,13 +333,11 @@ public class StabbedWeaponEntity extends Entity {
                     && (owner.level() != level() || distanceToSqr(owner) >= 100.0)) recallVault(owner);
         }
 		// 静止エンティティなので毎tickの速度・AABB再計算は不要。向き/半径変更時にだけ更新する。
-		if (!this.level().isClientSide && ritualLifetime > 0 && --ritualLifetime == 0) this.discard();
 	}
 
 	/** 右クリックで回収 ( 視線が実際に武器 ( 棒 ) に当たっている時だけ )。 */
 	@Override
 	public InteractionResult interact(Player player, InteractionHand hand) {
-		if (ritualLifetime > 0) return InteractionResult.PASS;
 		if (!lookHitsWeapon(player, 6.0)) return InteractionResult.PASS; // 武器に当たっていない
         if (!this.level().isClientSide) {
             if (vaultOwner != null && vaultTethered) recallVault(player);
@@ -357,7 +349,7 @@ public class StabbedWeaponEntity extends Entity {
 	/** 攻撃でも回収 ( 視線が実際に武器に当たっている時だけ )。 */
 	@Override
 	public boolean hurt(DamageSource source, float amount) {
-		if (ritualLifetime > 0 || vaultOwner != null) return false;
+		if (vaultOwner != null) return false;
 		if (this.level().isClientSide || this.isRemoved()) return false;
 		if (source.getEntity() instanceof Player player) {
 			if (!lookHitsWeapon(player, 7.0)) return false; // 武器に当たっていない → 無視
