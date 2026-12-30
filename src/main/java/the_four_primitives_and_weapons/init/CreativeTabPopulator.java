@@ -20,6 +20,7 @@ public class CreativeTabPopulator {
 			event.accept(TheFourPrimitivesAndWeaponsModItems.IRON_KATANA);
 			event.accept(TheFourPrimitivesAndWeaponsModItems.COPPER_KATANA);
 			event.accept(TheFourPrimitivesAndWeaponsModItems.COPPER_SWORD);
+			event.accept(BladeDimensionItems.FORGED_IRON_SWORD);
 			event.accept(TheFourPrimitivesAndWeaponsModItems.COPPER_RAPIER);
 			event.accept(TheFourPrimitivesAndWeaponsModItems.COPPER_DAGGER);
             event.accept(TheFourPrimitivesAndWeaponsModItems.KEITO_KATANA);

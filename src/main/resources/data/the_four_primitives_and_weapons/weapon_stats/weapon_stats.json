@@ -297,6 +297,13 @@
       "damage_bonus": 3
     },
     "_comment_special": "===== 特殊武器 (耐久無限, 固有エンチャ適性) =====",
+    "the_four_primitives_and_weapons:forged_iron_sword": {
+      "durability": 250,
+      "enchantability": 14,
+      "attack_damage": 7.0,
+      "attack_speed": -2.4,
+      "attack_range": 0.5
+    },
     "the_four_primitives_and_weapons:boundary_blade": {
       "durability": 250,
       "enchantability": 14,

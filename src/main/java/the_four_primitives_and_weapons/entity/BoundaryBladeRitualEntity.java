@@ -32,7 +32,7 @@ import the_four_primitives_and_weapons.world.BladeDimensionTravelHandler;
  * 境界剣で剣界へ渡る時の演出専用エンティティ。位置は剣を突き立てる地面。
  * 保存はされない。見た目は BoundaryBladeRitualRenderer が timeline() から計算する。
  *
- * 出発: 顕現 → 召喚者のクリック待ち → 突き立て → 門が開いて転移。
+ * 出発: 白熱した鉄が伸び、叩かれて剣になる → 召喚者のクリック待ち → 突き立て → 門が開いて転移。
  *       クリックされなければ、一定時間で薄れて消える ( 転移しない )。
  * 到着: 空から落ちて突き立ち、しばらくして砕け散る。
  */
@@ -44,8 +44,12 @@ public class BoundaryBladeRitualEntity extends Entity {
     public static final int DEPART_END = DEPART_SHATTER + SHATTER;
     /** クリックされない剣が砕け始める時刻 ( tick )。 */
     public static final int WAIT_END = 230;
+    /** 引き伸ばした鉄を叩いて剣の形にする時刻 ( tick )。 */
+    public static final int[] STRIKES = {14, 18, 22};
     /** 到着演出の区切り ( tick )。 */
     public static final int ARRIVE_IMPACT = 5, ARRIVE_SHATTER = 40, ARRIVE_END = ARRIVE_SHATTER + SHATTER;
+    /** 突き立ってから余韻が鳴るまでの間 ( tick )。 */
+    private static final int AFTERSHOCK = 3;
     /** 読み込みが遅いクライアントでも到着演出を見られるよう、サーバー側は長めに残す。 */
     private static final int ARRIVE_LIFETIME = 100;
 
@@ -167,6 +171,7 @@ public class BoundaryBladeRitualEntity extends Entity {
         }
         if (isArrival()) {
             if (t == ARRIVE_IMPACT) impact();
+            if (t == ARRIVE_IMPACT + AFTERSHOCK) aftershock();
             return;
         }
         if (stage() == FADING) return;
@@ -178,20 +183,38 @@ public class BoundaryBladeRitualEntity extends Entity {
         }
         if (t == 1) sound(SoundEvents.BEACON_ACTIVATE, 0.7F, 1.7F);
         if (t < GATHER) motes(3, 0.9D, 0.05D);
-        if (t >= GATHER && t < GATHER + 16 && t % 2 == 0)
-            sound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.8F, 0.8F + (t - GATHER) * 0.06F);
+        // 熱い鉄が伸びる音、叩く音、冷える音。
+        if (t == 4) sound(SoundEvents.HONEY_BLOCK_SLIDE, 1.0F, 0.7F);
+        if (t == 27) sound(SoundEvents.LAVA_EXTINGUISH, 0.35F, 1.4F);
+        for (int i = 0; i < STRIKES.length; i++)
+            if (t == STRIKES[i]) hammer(i);
         if (t >= GATHER && t < PLUNGE) motes(2, 1.3D, 0.06D);
         if (t == PLUNGE) sound(SoundEvents.TRIDENT_RIPTIDE_1, 0.8F, 1.4F);
-        if (t == IMPACT) {
-            impact();
-            sound(SoundEvents.PORTAL_TRIGGER, 0.5F, 1.5F);
+        if (t == IMPACT) impact();
+        if (t == IMPACT + AFTERSHOCK) {
+            aftershock();
+            sound(SoundEvents.PORTAL_TRIGGER, 0.4F, 1.5F);
         }
         if (t > IMPACT && t < DEPART_SHATTER) motes(4, 0.9D, 0.3D);
     }
 
+    /** 槌の一打。根元から切先へ順に火花を散らし、音も少しずつ高くする。 */
+    private void hammer(int strike) {
+        sound(SoundEvents.ANVIL_PLACE, 0.45F, 1.45F + strike * 0.18F);
+        double y = getY() + 1.7D - strike * 0.45D;
+        for (int i = 0; i < 12; i++)
+            this.level().addParticle(ParticleTypes.ELECTRIC_SPARK, getX(), y, getZ(),
+                    (this.random.nextDouble() - 0.5D) * 1.6D, this.random.nextDouble() * 0.9D,
+                    (this.random.nextDouble() - 0.5D) * 1.6D);
+    }
+
     private void impact() {
-        sound(SoundEvents.TRIDENT_HIT_GROUND, 1.4F, 0.6F);
-        sound(SoundEvents.ANVIL_LAND, 0.35F, 1.6F);
+        // 音量は1で頭打ちになるため、低い衝撃・刃の食い込み・金属の響き・足場の砕ける音を重ねて重さを出す。
+        sound(SoundEvents.GENERIC_EXPLODE, 0.8F, 0.6F);
+        sound(SoundEvents.WARDEN_ATTACK_IMPACT, 1.0F, 0.7F);
+        sound(SoundEvents.TRIDENT_HIT_GROUND, 1.0F, 0.6F);
+        sound(SoundEvents.ANVIL_LAND, 0.6F, 0.75F);
+        sound(this.level().getBlockState(blockPosition().below()).getSoundType().getBreakSound(), 1.0F, 0.6F);
         for (int i = 0; i < 40; i++) {
             double angle = Math.PI * 2.0D * i / 40.0D;
             double speed = 0.12D + this.random.nextDouble() * 0.12D;
@@ -199,6 +222,12 @@ public class BoundaryBladeRitualEntity extends Entity {
                     getX(), getY() + 0.15D, getZ(),
                     Math.cos(angle) * speed, 0.03D + this.random.nextDouble() * 0.08D, Math.sin(angle) * speed);
         }
+    }
+
+    /** 突き立った直後の余韻。刀身の震えと、遠くへ抜ける地鳴り。 */
+    private void aftershock() {
+        sound(SoundEvents.BELL_RESONATE, 0.6F, 1.3F);
+        sound(SoundEvents.TRIDENT_THUNDER, 0.5F, 0.7F);
     }
 
     private void motes(int count, double radius, double rise) {

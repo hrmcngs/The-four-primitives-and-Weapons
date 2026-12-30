@@ -1130,13 +1130,5 @@
       "translation": [8.114, 3.82, 7.87],
       "scale": [1.05, 1.15, 1.05]
     }
-  },
-  "overrides": [
-    {
-      "predicate": {
-        "custom_model_data": 1
-      },
-      "model": "the_four_primitives_and_weapons:item/boundary_blade_ritual"
-    }
-  ]
+  }
 }

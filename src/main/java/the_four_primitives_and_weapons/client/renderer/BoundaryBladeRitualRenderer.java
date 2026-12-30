@@ -3,7 +3,6 @@ package the_four_primitives_and_weapons.client.renderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -13,34 +12,26 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import the_four_primitives_and_weapons.TheFourPrimitivesAndWeaponsMod;
 import the_four_primitives_and_weapons.entity.BoundaryBladeRitualEntity;
-import the_four_primitives_and_weapons.init.BladeDimensionItems;
 
-/** 境界剣の往還演出。実体の大剣と、加算合成の剣陣・光柱を演出上の時刻から描く。 */
+/** 境界剣の往還演出。鍛えた鉄の剣と、加算合成の剣陣・光柱を演出上の時刻から描く。 */
 public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRitualEntity> {
-    /** 鍔の高さ: 待機時 / 振りかぶり / 突き立て後 ( 刃は鍔から約1.2ブロック )。 */
-    private static final float HOVER = 1.85F, RAISED = 2.3F, PLANTED = 0.85F;
-    private static final float BLADE_LENGTH = 1.22F;
-    /** boundary_blade モデルの鍔の中心 ( モデル座標 / 16 - 0.5 )。 */
-    private static final float GUARD_X = 0.4F / 16F - 0.5F, GUARD_Y = 8.5F / 16F - 0.5F, GUARD_Z = 0.5F;
-
-    /** 手に持った時 ( 三人称の表示倍率 ) と同じ大きさ。 */
-    private static final float SCALE_XZ = 1.0F, SCALE_Y = 1.5F;
+    /** 鍔の高さ: 待機時 / 振りかぶり / 突き立て後 ( 刃は鍔から約1.1ブロック )。 */
+    private static final float HOVER = 1.85F, RAISED = 2.3F, PLANTED = 0.78F;
+    private static final float BLADE_LENGTH = 1.10F;
+    private static final ResourceLocation IRON_TEXTURE = new ResourceLocation(
+            TheFourPrimitivesAndWeaponsMod.MODID, "textures/entity/forged_iron.png");
     /** 砕けたクリスタルの数と見た目。剣界の結晶と同じテクスチャを使う。 */
     private static final int SHARDS = 110;
     private static final ResourceLocation SHARD_TEXTURE = new ResourceLocation(
             TheFourPrimitivesAndWeaponsMod.MODID, "textures/block/frosted_corrosion_crystal.png");
     private static final float[][] SHARD_COLORS = {
             {1F, 1F, 1F}, {0.80F, 0.95F, 1F}, {0.62F, 0.88F, 1F}, {0.78F, 0.82F, 1F}, {1F, 0.90F, 0.62F}};
-
-    private ItemStack blade = ItemStack.EMPTY;
 
     public BoundaryBladeRitualRenderer(EntityRendererProvider.Context context) { super(context); }
 
@@ -50,11 +41,6 @@ public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRit
         float t = entity.timeline(partialTick);
         // クリック待ちの間も止まらない時計。浮遊と陣の回転に使う。
         float clock = entity.tickCount + partialTick;
-        if (blade.isEmpty()) {
-            blade = new ItemStack(BladeDimensionItems.BOUNDARY_BLADE.get());
-            // 切先を下にした時に房が垂れる、演出専用モデル ( boundary_blade_ritual ) を選ぶ。
-            blade.getOrCreateTag().putInt("CustomModelData", 1);
-        }
         float shatter = entity.shatterAge(partialTick);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-entity.getYRot()));
@@ -74,15 +60,25 @@ public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRit
         float height = Mth.lerp(easeOut(appear), 0.9F, HOVER) + Mth.sin(clock * 0.2F) * 0.04F * appear * (1F - windup);
         height = Mth.lerp(windup, height, RAISED);
         height = Mth.lerp(plunge * plunge * plunge, height, PLANTED);
-        // 切先を上にして現れ、回りながら反転して地面を指す。
-        float flip = 180F * smooth(phase(t, 3, BoundaryBladeRitualEntity.GATHER + 2));
-        float spin = 720F * (1F - easeOut(phase(t, 0, 20)));
-        if (shatter < 0F) renderBlade(entity, pose, buffer, height, flip, spin, easeOut(appear));
+        // 白熱した塊が棒に引き伸ばされ、3回叩かれて剣の形になり、冷えて青白い鉄になる。
+        float size = easeOut(phase(t, 0, 5));
+        float grow = smooth(phase(t, 2, BoundaryBladeRitualEntity.GATHER));
+        float forge = 0F, struck = 0F;
+        for (int strike : BoundaryBladeRitualEntity.STRIKES) {
+            forge += easeOut(phase(t, strike, strike + 3)) / BoundaryBladeRitualEntity.STRIKES.length;
+            if (t >= strike) struck = (float) Math.exp(-0.7F * (t - strike));
+        }
+        float heat = 1F - smooth(phase(t, 10, BoundaryBladeRitualEntity.WINDUP));
+        float spin = 540F * (1F - easeOut(phase(t, 0, BoundaryBladeRitualEntity.GATHER)));
+        // 叩かれた瞬間に縮み、落下でわずかに伸び、着地で震える。
+        float since = t - BoundaryBladeRitualEntity.IMPACT;
+        float stretch = since > 0F ? bounce(since) : 1F - 0.05F * struck + 0.10F * Mth.sin(plunge * Mth.PI);
+        if (shatter < 0F) renderBlade(pose, buffer, height - 0.04F * struck, spin, size, grow, forge, stretch, sway(since), clock, heat);
         else renderShards(entity, pose, buffer, height, shatter);
 
-        // アイテム描画が終わってから取得する。共有バッファの途中切り替えを避けるため。
+        // 剣の描画が終わってから取得する。共有バッファの途中切り替えを避けるため。
         VertexConsumer light = buffer.getBuffer(RenderType.lightning());
-        renderAura(pose, light, height, flip, spin, easeOut(appear), auraAlpha(shatter));
+        renderFlash(pose, light, height, shatter);
 
         float circle = easeOut(phase(t, 6, 24));
         renderCircle(pose, light, 1.5F * circle, clock, 0.75F * circle * fade);
@@ -101,11 +97,13 @@ public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRit
         float fall = phase(t, 0, BoundaryBladeRitualEntity.ARRIVE_IMPACT);
         float fade = 1F - phase(shatter, 0F, 8F);
         float height = Mth.lerp(fall * fall, 10F, PLANTED);
-        if (shatter < 0F) renderBlade(entity, pose, buffer, height, 180F, 0F, 1F);
+        float landed = t - BoundaryBladeRitualEntity.ARRIVE_IMPACT;
+        float stretch = landed > 0F ? bounce(landed) : 1F + 0.10F * (1F - fall);
+        if (shatter < 0F) renderBlade(pose, buffer, height, 0F, 1F, 1F, 1F, stretch, sway(landed), t, 0F);
         else renderShards(entity, pose, buffer, height, shatter);
 
         VertexConsumer light = buffer.getBuffer(RenderType.lightning());
-        renderAura(pose, light, height, 180F, 0F, 1F, auraAlpha(shatter));
+        renderFlash(pose, light, height, shatter);
         if (t < BoundaryBladeRitualEntity.ARRIVE_IMPACT) return;
         float since = t - BoundaryBladeRitualEntity.ARRIVE_IMPACT;
         shockwave(pose, light, since);
@@ -113,28 +111,41 @@ public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRit
         pillar(pose, light, 0.25F, 10F, 0.45F * (1F - Math.min(1F, since / 14F)));
     }
 
-    private void applyBladePose(PoseStack pose, float height, float flip, float spin) {
-        pose.translate(0F, height, 0F);
-        pose.mulPose(Axis.YP.rotationDegrees(spin));
-        pose.mulPose(Axis.ZP.rotationDegrees(flip));
-        // モデルの刃幅はZ方向。プレイヤーに平を見せる。
-        pose.mulPose(Axis.YP.rotationDegrees(90F));
-    }
-
-    private void renderBlade(BoundaryBladeRitualEntity entity, PoseStack pose, MultiBufferSource buffer,
-                             float height, float flip, float spin, float size) {
+    /** 引き伸ばして叩いた鉄の剣。形は ForgedIronBlade が作る。 */
+    private static void renderBlade(PoseStack pose, MultiBufferSource buffer, float height, float spin,
+                                    float size, float grow, float forge, float stretch, float sway, float clock, float heat) {
         if (size <= 0.01F) return;
         pose.pushPose();
-        applyBladePose(pose, height, flip, spin);
-        pose.scale(SCALE_XZ * size, SCALE_Y * size, SCALE_XZ * size);
-        pose.translate(-GUARD_X, -GUARD_Y, -GUARD_Z);
-        Minecraft.getInstance().getItemRenderer().renderStatic(blade, ItemDisplayContext.NONE,
-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, pose, buffer, entity.level(), entity.getId());
+        pose.translate(0F, height, 0F);
+        pose.mulPose(Axis.YP.rotationDegrees(spin));
+        pose.scale(size, size, size);
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        VertexConsumer vc = buffer.getBuffer(RenderType.entityCutoutNoCull(IRON_TEXTURE));
+        ForgedIronBlade.build((x, y, z, nx, ny, nz, u, v, r, g, b) ->
+                vc.vertex(m, x, y, z).color(r, g, b, 1F).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
+                        .uv2(LightTexture.FULL_BRIGHT).normal(n, nx, ny, nz).endVertex(),
+                grow, forge, stretch, sway, clock, heat);
         pose.popPose();
     }
 
-    /** 普段は薄い光。砕ける瞬間だけ強く光り、実体からクリスタルへの入れ替わりを隠す。 */
-    private static float auraAlpha(float shatter) { return shatter < 0F ? 0.22F : 0.95F * (1F - phase(shatter, 0F, 3F)); }
+    /** 着地の弾み。縮んでから震えて元の長さへ戻る。 */
+    private static float bounce(float since) {
+        return since <= 0F ? 1F : 1F - 0.05F * (float) Math.exp(-0.30F * since) * Mth.cos(since * 1.2F);
+    }
+
+    /** 刺さった直後だけ、鉄が細かく震える。 */
+    private static float sway(float since) { return since <= 0F ? 0F : 0.10F * (float) Math.exp(-0.30F * since); }
+
+    /** 砕ける瞬間だけ刃の形に強く光り、実体から破片への入れ替わりを隠す。 */
+    private static void renderFlash(PoseStack pose, VertexConsumer light, float height, float shatter) {
+        float alpha = shatter < 0F ? 0F : 0.95F * (1F - phase(shatter, 0F, 3F));
+        if (alpha <= 0.01F) return;
+        pose.pushPose();
+        pose.translate(0F, height, 0F);
+        taperedBlade(pose.last().pose(), light, BLADE_LENGTH + 0.05F, 0.10F, 0.045F, 0.8F, 0.95F, 1F, alpha);
+        pose.popPose();
+    }
 
     /**
      * 剣がガラスのように一瞬で割れ、薄い破片が勢いよく飛び散って落ちる。
@@ -197,18 +208,6 @@ public class BoundaryBladeRitualRenderer extends EntityRenderer<BoundaryBladeRit
         h = (h ^ (h >>> 15)) * 0x2C1B3C6D;
         h = (h ^ (h >>> 12)) * 0x297A2D39;
         return ((h ^ (h >>> 15)) >>> 8) / (float) (1 << 24);
-    }
-
-    /** 実体の刃を一回り大きい光で包む。 */
-    private void renderAura(PoseStack pose, VertexConsumer light, float height, float flip, float spin, float size, float alpha) {
-        if (size <= 0.01F || alpha <= 0.01F) return;
-        pose.pushPose();
-        applyBladePose(pose, height, flip, spin);
-        // lightSword は刃が -Y 向きなので、+Y 向きのモデルに合わせて反転する。
-        pose.mulPose(Axis.XP.rotationDegrees(180F));
-        pose.mulPose(Axis.YP.rotationDegrees(90F));
-        taperedBlade(pose.last().pose(), light, (BLADE_LENGTH + 0.05F) * size, 0.085F * size, 0.045F * size, 0.3F, 0.85F, 1F, alpha);
-        pose.popPose();
     }
 
     /** 菱形断面で、先端が尖る刃。 */

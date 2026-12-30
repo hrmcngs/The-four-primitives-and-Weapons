@@ -20,6 +20,10 @@ public final class BladeDimensionItems {
             () -> new SwordItem(Tiers.IRON, 4, -2.4F,
                     new Item.Properties().stacksTo(1).rarity(Rarity.RARE)));
 
+    /** 剣界へ渡る時に現れる、鍛えた鉄の剣と同じ見た目の武器。 */
+    public static final RegistryObject<Item> FORGED_IRON_SWORD = ITEMS.register("forged_iron_sword",
+            () -> new SwordItem(Tiers.IRON, 4, -2.4F, new Item.Properties().stacksTo(1)));
+
     public static final RegistryObject<Item> BLADE_FIELD_TOME = ITEMS.register("blade_field_tome",
             () -> new Item(new Item.Properties().stacksTo(1).rarity(Rarity.RARE)) {
                 @Override public boolean isFoil(net.minecraft.world.item.ItemStack stack) { return true; }
