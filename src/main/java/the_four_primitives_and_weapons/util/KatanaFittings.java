@@ -244,7 +244,7 @@ public final class KatanaFittings {
 	/** 柄巻きの色 ( 0xRRGGBB )。 */
 	public static final String TSUKA_KEY = "TsukaColor";
 	public static final String TSUKA_BASE_KEY = "TsukaBaseColor";
-	public static final String[] SHAPES = { "", "oval", "diamond", "circle", "square", "octagon", "mokko", "hexagon" };
+	public static final String[] SHAPES = { "", "oval", "diamond", "circle", "square", "octagon", "mokko", "hexagon", "flower", "gear" };
 	public static boolean hasSeparateWrap(ItemStack s) {
 		return isTsubaShapeWeapon(s) && (TsukaPattern.supported(getTsukaWrap(s)) || rgb(s, TSUKA_BASE_KEY) >= 0);
 	}
@@ -288,7 +288,7 @@ public final class KatanaFittings {
 	 *  ※ これらは刀UVレイアウトで描いた絵を source-relative で貼る ( 刀本体テクスチャの色替え )。
 	 *  ※ "tuka"(菱デザイン) は鞘が箱UVで直接使う専用テクスチャなので、 ここには入れない
 	 *     ( 持っている刀の source-relative では崩れるため )。 */
-	public static final String[] WRAPS = { "tuka_black", "tuka_red", "tuka_brown", "tuka_white", "hineri", "katate", "hira", "spiral", "basket" };
+	public static final String[] WRAPS = { "tuka_black", "tuka_red", "tuka_brown", "tuka_white", "hineri", "katate", "hira", "spiral", "basket", "checker", "chevron", "rings", "double_spiral", "ladder", "scales" };
 	/** 頭 ( かしら ) のデザイン一覧。 */
 	public static final String[] KASHIRAS = { "kasira" };
 	/** 縁 ( ふち ) のデザイン一覧。 */
@@ -315,7 +315,7 @@ public final class KatanaFittings {
 
 	/** 鍔のデザイン ( 差し替え )。 "" = 既定。 */
 	public static final String TSUBA_STYLE_KEY = "TsubaStyle";
-	public static final String[] TSUBAS = { "tuba", "oval", "diamond", "circle", "square", "octagon", "mokko", "hexagon" };
+	public static final String[] TSUBAS = { "tuba", "oval", "diamond", "circle", "square", "octagon", "mokko", "hexagon", "flower", "gear" };
 
 	public static String getTsubaStyle(ItemStack stack) {
 		CompoundTag t = stack.getTag();

@@ -1,0 +1,25 @@
+{
+  "weapons": {
+    "maw_alife_addon:tanto": {
+      "durability": 250,
+      "enchantability": 14,
+      "damage_bonus": 1,
+      "attack_speed": -1.6,
+      "attack_range": -1.0
+    },
+    "maw_alife_addon:katana": {
+      "durability": 250,
+      "enchantability": 14,
+      "damage_bonus": 3,
+      "attack_speed": -2.4,
+      "attack_range": 0.0
+    },
+    "maw_alife_addon:odachi": {
+      "durability": 250,
+      "enchantability": 14,
+      "damage_bonus": 6,
+      "attack_speed": -3.0,
+      "attack_range": 0.8
+    }
+  }
+}

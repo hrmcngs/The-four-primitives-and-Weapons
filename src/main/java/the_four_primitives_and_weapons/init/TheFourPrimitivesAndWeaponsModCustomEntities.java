@@ -69,6 +69,16 @@ public class TheFourPrimitivesAndWeaponsModCustomEntities {
             .sized(0.4F, 0.4F).setTrackingRange(32).setUpdateInterval(1)
             .noSave().noSummon().fireImmune().build("ninjato_tether_segment"));
 
+    /** 境界剣で剣界へ渡る時の演出。 */
+    public static final RegistryObject<EntityType<the_four_primitives_and_weapons.entity.BoundaryBladeRitualEntity>> BOUNDARY_BLADE_RITUAL =
+        REGISTRY.register("boundary_blade_ritual", () -> EntityType.Builder
+            .<the_four_primitives_and_weapons.entity.BoundaryBladeRitualEntity>of(
+                the_four_primitives_and_weapons.entity.BoundaryBladeRitualEntity::new, MobCategory.MISC)
+            .sized(1.0F, 2.6F).setTrackingRange(64).setUpdateInterval(20).setShouldReceiveVelocityUpdates(false)
+            .setCustomClientFactory((spawnEntity, level) ->
+                new the_four_primitives_and_weapons.entity.BoundaryBladeRitualEntity(spawnEntity, level))
+            .noSave().noSummon().fireImmune().build("boundary_blade_ritual"));
+
     /** 地面に突き刺さった武器 ( 戦場の建築用 )。 */
     public static final RegistryObject<EntityType<StabbedWeaponEntity>> STABBED_WEAPON = REGISTRY.register("stabbed_weapon",
             () -> EntityType.Builder.<StabbedWeaponEntity>of(StabbedWeaponEntity::new, MobCategory.MISC)

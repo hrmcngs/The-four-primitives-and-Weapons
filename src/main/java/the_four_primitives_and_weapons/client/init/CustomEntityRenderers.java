@@ -74,6 +74,10 @@ public class CustomEntityRenderers {
             context -> new net.minecraft.client.renderer.entity.NoopRenderer<>(context));
         event.registerEntityRenderer(TheFourPrimitivesAndWeaponsModCustomEntities.STABBED_WEAPON.get(),
                 the_four_primitives_and_weapons.client.renderer.StabbedWeaponRenderer::new);
+
+        // 境界剣で剣界へ渡る時の演出
+        event.registerEntityRenderer(TheFourPrimitivesAndWeaponsModCustomEntities.BOUNDARY_BLADE_RITUAL.get(),
+                the_four_primitives_and_weapons.client.renderer.BoundaryBladeRitualRenderer::new);
     }
 
     @SubscribeEvent

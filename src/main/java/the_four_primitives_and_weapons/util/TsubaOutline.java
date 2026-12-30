@@ -5,7 +5,8 @@ public final class TsubaOutline {
     private TsubaOutline() {}
     public static boolean supported(String shape) {
         return "oval".equals(shape)||"diamond".equals(shape)||"circle".equals(shape)
-            ||"square".equals(shape)||"octagon".equals(shape)||"mokko".equals(shape)||"hexagon".equals(shape);
+            ||"square".equals(shape)||"octagon".equals(shape)||"mokko".equals(shape)||"hexagon".equals(shape)
+            ||"flower".equals(shape)||"gear".equals(shape);
     }
     /** Four distinct corners per cap cell, avoiding degenerate triangles in shader tangent calculations. */
     public static double[][] capCell(double[][] outline, int index) {
@@ -27,6 +28,8 @@ public final class TsubaOutline {
         for(int i=0;i<count;i++) {
             double angle=2*Math.PI*i/count + ("square".equals(shape)?Math.PI/4:0);
             double scale="mokko".equals(shape)? .86+.14*Math.cos(4*angle):1;
+            if("flower".equals(shape)) scale=.85+.15*Math.cos(5*angle);
+            if("gear".equals(shape)) scale=i%4<2?1:.78;
             points[i][0]=scale*ru*Math.cos(angle);points[i][1]=scale*rv*Math.sin(angle);
         }
         return points;

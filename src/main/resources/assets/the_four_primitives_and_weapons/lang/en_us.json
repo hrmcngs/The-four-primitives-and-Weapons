@@ -923,6 +923,7 @@
   "container.the_four_primitives_and_weapons.koshirae": "Koshirae Table",
   "saya.style.gunto": "Gunto Saya",
   "item.the_four_primitives_and_weapons.boundary_blade": "Boundary Blade",
+  "message.the_four_primitives_and_weapons.boundary_blade.touch": "Touch the summoned blade to open the way",
   "item.the_four_primitives_and_weapons.blade_field_tome": "Tome of the Blade Field",
   "item.the_four_primitives_and_weapons.corrosion_crystal": "Corrosion Crystal",
   "block.the_four_primitives_and_weapons.violet_corrosion_crystal": "Violet Corrosion Crystal",
@@ -1398,5 +1399,13 @@
   "gui.the_four_primitives_and_weapons.koshirae.dye_tsuka_cord": "Dye Grip Cord",
   "gui.the_four_primitives_and_weapons.koshirae.tsuba.hexagon": "Guard: Hexagonal",
   "gui.the_four_primitives_and_weapons.koshirae.wrap.spiral": "Spiral wrap",
-  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "Lattice wrap"
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.basket": "Lattice wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.checker": "Checkered wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.chevron": "Chevron wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.rings": "Ring wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.double_spiral": "Fine spiral wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.ladder": "Ladder wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.wrap.scales": "Scale wrap",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.flower": "Guard: Flower",
+  "gui.the_four_primitives_and_weapons.koshirae.tsuba.gear": "Guard: Gear"
 }
